@@ -32,6 +32,9 @@ func writeFakeLimactlExecutableForSetupTest(t *testing.T, limactlCallsFilePath s
 		"if [ \"$1\" = \"list\" ]; then\n" +
 		"  if [ -f \"$FAKE_LIMACTL_LIST_JSON_FILE\" ]; then cat \"$FAKE_LIMACTL_LIST_JSON_FILE\"; fi\n" +
 		"fi\n" +
+		"if [ \"$1\" = \"info\" ]; then\n" +
+		"  printf '%s\\n' '{\"version\":\"2.3.1\",\"limaHome\":\"/fake/.lima\",\"hostOS\":\"darwin\",\"hostArch\":\"aarch64\",\"vmTypes\":[\"vz\",\"qemu\"]}'\n" +
+		"fi\n" +
 		"exit 0\n"
 	if err := os.WriteFile(fakeLimactlExecutablePath, []byte(fakeLimactlExecutableContent), 0o755); err != nil {
 		t.Fatalf("write fake limactl executable: %v", err)

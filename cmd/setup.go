@@ -38,8 +38,15 @@ type repoEntryForSetup struct {
 }
 
 type limaInstanceSummaryFromListJSON struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	Name     string `json:"name"`
+	Hostname string `json:"hostname"`
+	Status   string `json:"status"`
+	Dir      string `json:"dir"`
+	VMType   string `json:"vmType"`
+	Arch     string `json:"arch"`
+	CPUs     int    `json:"cpus"`
+	Memory   int64  `json:"memory"`
+	Disk     int64  `json:"disk"`
 }
 
 var projectNamePatternForSetup = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
