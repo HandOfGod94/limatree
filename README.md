@@ -49,7 +49,7 @@ invariants, and package rules.
 - [x] `limatree ls` — list workspaces with source instance and status
 - [x] `limatree start <workspace>` — start a stopped workspace
 - [x] `limatree stop <workspace>` — cleanly shut down a workspace
-- [ ] `limatree shell <workspace>` — interactive shell inside a workspace
+- [x] `limatree shell <workspace> [-- <command...>]` — interactive shell, or run one command, inside a workspace
 
 ## Prerequisites
 

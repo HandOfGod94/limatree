@@ -161,7 +161,7 @@ name per command (per the DDD rule below).
 | `limatree ls` | List workspaces: name, source instance, Lima status, created | ✅ |
 | `limatree start <workspace>` | Start a stopped workspace | ✅ |
 | `limatree stop <workspace>` | Clean shutdown of a workspace | ✅ |
-| `limatree shell <workspace>` | Interactive shell inside a workspace | 🚧 TODO |
+| `limatree shell <workspace> [-- <command...>]` | Interactive shell inside a workspace, or run one command (`--start` passthrough, so exec is native) | ✅ |
 
 ## Package layout (keep it this shape)
 
