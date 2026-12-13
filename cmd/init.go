@@ -94,7 +94,7 @@ func initializeLimatreeProjectInTargetDirectory(executingCommand *cobra.Command,
 		fmt.Fprintf(outputWriter, "wrote %s\n", starterLimaTemplateFilePath)
 	}
 	fmt.Fprintf(outputWriter, "created %s\n", limatreeStateDirectoryPath)
-	fmt.Fprintf(outputWriter, "next: edit the Lima template provision scripts, then run limatree setup\n")
+	fmt.Fprintf(outputWriter, "next: edit the Lima template provision scripts, then run limatree bake\n")
 	return nil
 }
 

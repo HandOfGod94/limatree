@@ -68,7 +68,7 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 		return err
 	}
 	if !baseInstanceFound {
-		return fmt.Errorf("base instance %s does not exist: run limatree setup first, then limatree add %s again", baseInstanceName, workspaceName)
+		return fmt.Errorf("base instance %s does not exist: run limatree bake first, then limatree add %s again", baseInstanceName, workspaceName)
 	}
 	if baseInstanceSummary.Status != "Stopped" {
 		return fmt.Errorf("base instance %s is %s, not Stopped: run limactl stop %s first, then limatree add %s again", baseInstanceName, baseInstanceSummary.Status, baseInstanceName, workspaceName)
@@ -82,7 +82,7 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 		return fmt.Errorf("workspace instance %s already exists: choose a different workspace name, or remove %s first", workspaceInstanceName, workspaceInstanceName)
 	}
 
-	repoEntriesForSetup, err := repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath)
+	repoEntriesForBake, err := repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath)
 	if err != nil {
 		return err
 	}
@@ -90,13 +90,13 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 	if err != nil {
 		return err
 	}
-	warmProvisionSetArgumentsForLimactlClone, err := warmProvisionSetArgumentsForLimactlClone(viper.GetString("warm"), repoEntriesForSetup, guestWorkdirShellExpressionFromWorkdir(workdirFromConfig))
+	startProvisionSetArgumentsForLimactlClone, err := startProvisionSetArgumentsForLimactlClone(viper.GetString("start"), repoEntriesForBake, guestWorkdirShellExpressionFromWorkdir(workdirFromConfig))
 	if err != nil {
 		return err
 	}
 
 	cloneArgumentsForLimactl := []string{"clone", baseInstanceName, workspaceInstanceName, "--mount-none"}
-	cloneArgumentsForLimactl = append(cloneArgumentsForLimactl, warmProvisionSetArgumentsForLimactlClone...)
+	cloneArgumentsForLimactl = append(cloneArgumentsForLimactl, startProvisionSetArgumentsForLimactlClone...)
 	if !viper.GetBool("no-start") {
 		cloneArgumentsForLimactl = append(cloneArgumentsForLimactl, "--start")
 	}
@@ -116,22 +116,22 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 	return nil
 }
 
-func warmProvisionSetArgumentsForLimactlClone(topLevelWarmScript string, repoEntriesForSetup []repoEntryForSetup, guestWorkdirExpression string) ([]string, error) {
+func startProvisionSetArgumentsForLimactlClone(topLevelStartScript string, repoEntriesForBake []repoEntryForBake, guestWorkdirExpression string) ([]string, error) {
 	provisionEntryJSONStrings := []string{}
-	if strings.TrimSpace(topLevelWarmScript) != "" {
-		provisionEntryJSONString, err := marshalWarmProvisionEntryIntoJSONString(map[string]string{"mode": "system", "script": warmProvisionScriptForTopLevelWarmScript(topLevelWarmScript)})
+	if strings.TrimSpace(topLevelStartScript) != "" {
+		provisionEntryJSONString, err := marshalStartProvisionEntryIntoJSONString(map[string]string{"mode": "system", "script": startProvisionScriptForTopLevelStartScript(topLevelStartScript)})
 		if err != nil {
-			return nil, fmt.Errorf("render top-level warm provision entry for limactl clone: %w", err)
+			return nil, fmt.Errorf("render top-level start provision entry for limactl clone: %w", err)
 		}
 		provisionEntryJSONStrings = append(provisionEntryJSONStrings, provisionEntryJSONString)
 	}
-	for _, repoEntryForSetup := range repoEntriesForSetup {
-		if strings.TrimSpace(repoEntryForSetup.warmScriptInGuest) == "" {
+	for _, repoEntryForBake := range repoEntriesForBake {
+		if strings.TrimSpace(repoEntryForBake.startScriptInGuest) == "" {
 			continue
 		}
-		provisionEntryJSONString, err := marshalWarmProvisionEntryIntoJSONString(map[string]string{"mode": "user", "script": warmProvisionScriptForRepoEntryWarmScript(repoEntryForSetup, guestWorkdirExpression)})
+		provisionEntryJSONString, err := marshalStartProvisionEntryIntoJSONString(map[string]string{"mode": "user", "script": startProvisionScriptForRepoEntryStartScript(repoEntryForBake, guestWorkdirExpression)})
 		if err != nil {
-			return nil, fmt.Errorf("render warm provision entry for destination %s for limactl clone: %w", repoEntryForSetup.destinationInGuest, err)
+			return nil, fmt.Errorf("render start provision entry for destination %s for limactl clone: %w", repoEntryForBake.destinationInGuest, err)
 		}
 		provisionEntryJSONStrings = append(provisionEntryJSONStrings, provisionEntryJSONString)
 	}
@@ -141,33 +141,33 @@ func warmProvisionSetArgumentsForLimactlClone(topLevelWarmScript string, repoEnt
 	return []string{"--set", ".provision += [" + strings.Join(provisionEntryJSONStrings, ",") + "]"}, nil
 }
 
-func marshalWarmProvisionEntryIntoJSONString(warmProvisionEntry map[string]string) (string, error) {
-	var warmProvisionEntryJSONBuffer bytes.Buffer
-	warmProvisionEntryJSONEncoder := json.NewEncoder(&warmProvisionEntryJSONBuffer)
-	warmProvisionEntryJSONEncoder.SetEscapeHTML(false)
-	if err := warmProvisionEntryJSONEncoder.Encode(warmProvisionEntry); err != nil {
+func marshalStartProvisionEntryIntoJSONString(startProvisionEntry map[string]string) (string, error) {
+	var startProvisionEntryJSONBuffer bytes.Buffer
+	startProvisionEntryJSONEncoder := json.NewEncoder(&startProvisionEntryJSONBuffer)
+	startProvisionEntryJSONEncoder.SetEscapeHTML(false)
+	if err := startProvisionEntryJSONEncoder.Encode(startProvisionEntry); err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(warmProvisionEntryJSONBuffer.String()), nil
+	return strings.TrimSpace(startProvisionEntryJSONBuffer.String()), nil
 }
 
-func warmProvisionScriptForTopLevelWarmScript(topLevelWarmScript string) string {
-	var warmProvisionScriptBuilder strings.Builder
-	warmProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
-	warmProvisionScriptBuilder.WriteString(strings.TrimSuffix(topLevelWarmScript, "\n"))
-	warmProvisionScriptBuilder.WriteString("\n")
-	return warmProvisionScriptBuilder.String()
+func startProvisionScriptForTopLevelStartScript(topLevelStartScript string) string {
+	var startProvisionScriptBuilder strings.Builder
+	startProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
+	startProvisionScriptBuilder.WriteString(strings.TrimSuffix(topLevelStartScript, "\n"))
+	startProvisionScriptBuilder.WriteString("\n")
+	return startProvisionScriptBuilder.String()
 }
 
-func warmProvisionScriptForRepoEntryWarmScript(repoEntryForSetup repoEntryForSetup, guestWorkdirExpression string) string {
-	guestDestinationPath := guestWorkdirExpression + "/" + repoEntryForSetup.destinationInGuest
-	var warmProvisionScriptBuilder strings.Builder
-	warmProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
-	warmProvisionScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
-	warmProvisionScriptBuilder.WriteString(fmt.Sprintf("cd \"%s\"\n", guestDestinationPath))
-	warmProvisionScriptBuilder.WriteString(strings.TrimSuffix(repoEntryForSetup.warmScriptInGuest, "\n"))
-	warmProvisionScriptBuilder.WriteString("\n")
-	return warmProvisionScriptBuilder.String()
+func startProvisionScriptForRepoEntryStartScript(repoEntryForBake repoEntryForBake, guestWorkdirExpression string) string {
+	guestDestinationPath := guestWorkdirExpression + "/" + repoEntryForBake.destinationInGuest
+	var startProvisionScriptBuilder strings.Builder
+	startProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
+	startProvisionScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
+	startProvisionScriptBuilder.WriteString(fmt.Sprintf("cd \"%s\"\n", guestDestinationPath))
+	startProvisionScriptBuilder.WriteString(strings.TrimSuffix(repoEntryForBake.startScriptInGuest, "\n"))
+	startProvisionScriptBuilder.WriteString("\n")
+	return startProvisionScriptBuilder.String()
 }
 
 func bindNoStartFlagIntoViper(executingCommand *cobra.Command) error {

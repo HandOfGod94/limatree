@@ -98,7 +98,7 @@ func showInfoForProjectAndOptionalWorkspace(executingCommand *cobra.Command, inf
 	if baseInstanceSummary, baseInstanceFound := limaInstanceByName[baseInstanceName]; baseInstanceFound {
 		writeLimaInstanceSummaryForInfo(outputWriter, baseInstanceSummary)
 	} else {
-		fmt.Fprintf(outputWriter, "  not built: run limatree setup to build %s\n", baseInstanceName)
+		fmt.Fprintf(outputWriter, "  not built: run limatree bake to build %s\n", baseInstanceName)
 	}
 
 	if workspaceEntryForInfo != nil {

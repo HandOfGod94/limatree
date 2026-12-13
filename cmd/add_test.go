@@ -11,26 +11,26 @@ import (
 
 func writeLimaListJSONFileForAddTest(t *testing.T, limaListJSONFilePath string, limaListJSONContent string) {
 	t.Helper()
-	writeFileForSetupTest(t, limaListJSONFilePath, limaListJSONContent)
+	writeFileForBakeTest(t, limaListJSONFilePath, limaListJSONContent)
 }
 
 func TestAddCommandClonesBaseInstanceAndRecordsWorkspaceInRegistry(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("add failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
 
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	for _, expectedLimactlCall := range []string{
 		"clone myapp-base myapp-feat-login",
 		"--mount-none",
@@ -72,19 +72,19 @@ func TestAddCommandClonesBaseInstanceAndRecordsWorkspaceInRegistry(t *testing.T)
 func TestAddCommandWithNoStartFlagClonesWithoutStarting(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login", "--no-start"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login", "--no-start"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("add --no-start failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if !strings.Contains(limactlCalls, "clone myapp-base myapp-feat-login") {
 		t.Errorf("fake limactl calls do not contain the clone:\n%s", limactlCalls)
 	}
@@ -96,20 +96,20 @@ func TestAddCommandWithNoStartFlagClonesWithoutStarting(t *testing.T) {
 func TestAddCommandRefusesWhenBaseInstanceIsMissing(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("add succeeded without a base instance, want refusal (output: %s)", stdoutBuffer.String())
 	}
-	if !strings.Contains(err.Error(), "myapp-base") || !strings.Contains(err.Error(), "limatree setup") {
+	if !strings.Contains(err.Error(), "myapp-base") || !strings.Contains(err.Error(), "limatree bake") {
 		t.Errorf("refusal does not name the missing base and the setup command: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "clone ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "clone ") {
 		t.Errorf("add cloned despite the missing base instance")
 	}
 }
@@ -117,22 +117,22 @@ func TestAddCommandRefusesWhenBaseInstanceIsMissing(t *testing.T) {
 func TestAddCommandRefusesWhenBaseInstanceIsRunning(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Running\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("add succeeded with a running base, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "myapp-base") || !strings.Contains(err.Error(), "stop") {
 		t.Errorf("refusal does not name the running base and stopping it: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "clone ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "clone ") {
 		t.Errorf("add cloned from a running base instance")
 	}
 }
@@ -140,22 +140,22 @@ func TestAddCommandRefusesWhenBaseInstanceIsRunning(t *testing.T) {
 func TestAddCommandRefusesWhenWorkspaceInstanceAlreadyExists(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n{\"name\":\"myapp-feat-login\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("add succeeded with an existing workspace instance, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "myapp-feat-login") {
 		t.Errorf("refusal does not name the existing workspace instance: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "clone ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "clone ") {
 		t.Errorf("add cloned over an existing workspace instance")
 	}
 }
@@ -163,22 +163,22 @@ func TestAddCommandRefusesWhenWorkspaceInstanceAlreadyExists(t *testing.T) {
 func TestAddCommandRefusesReservedBaseWorkspaceName(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "base"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "base"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("add succeeded with reserved workspace name base (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "base") {
 		t.Errorf("refusal does not name the reserved workspace name: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "clone ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "clone ") {
 		t.Errorf("add cloned with the reserved workspace name base")
 	}
 }
@@ -186,75 +186,75 @@ func TestAddCommandRefusesReservedBaseWorkspaceName(t *testing.T) {
 func TestAddCommandRefusesInvalidWorkspaceName(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "Feat Login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "Feat Login"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("add succeeded with invalid workspace name (output: %s)", stdoutBuffer.String())
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "clone ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "clone ") {
 		t.Errorf("add cloned with an invalid workspace name")
 	}
 }
 
-func TestAddCommandInjectsWarmScriptsIntoCloneProvision(t *testing.T) {
+func TestAddCommandInjectsStartScriptsIntoCloneProvision(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nwarm: |\n  echo top-warm-ran > /tmp/top-warm-ran\nrepos:\n  - source: .\n    destination: myapp\n    ref: HEAD\n    warm: |\n      repo-warm-marker\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nstart: |\n  echo top-start-ran > /tmp/top-start-ran\nrepos:\n  - source: .\n    destination: myapp\n    ref: HEAD\n    start: |\n      repo-start-marker\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err != nil {
-		t.Fatalf("add with warm failed: %v (output: %s)", err, stdoutBuffer.String())
+		t.Fatalf("add with start failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
 
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	for _, expectedLimactlCall := range []string{
 		"--set",
 		".provision +=",
-		"echo top-warm-ran > /tmp/top-warm-ran",
-		"repo-warm-marker",
+		"echo top-start-ran > /tmp/top-start-ran",
+		"repo-start-marker",
 		"cd \\\"$HOME/workspace/myapp\\\"",
 	} {
 		if !strings.Contains(limactlCalls, expectedLimactlCall) {
-			t.Errorf("clone calls do not contain warm injection %q:\n%s", expectedLimactlCall, limactlCalls)
+			t.Errorf("clone calls do not contain start injection %q:\n%s", expectedLimactlCall, limactlCalls)
 		}
 	}
 	if strings.Contains(limactlCalls, "\\u003e") {
-		t.Errorf("warm provision script contains HTML-escaped redirection instead of literal >:\n%s", limactlCalls)
+		t.Errorf("start provision script contains HTML-escaped redirection instead of literal >:\n%s", limactlCalls)
 	}
-	if strings.Index(limactlCalls, "echo top-warm-ran > /tmp/top-warm-ran") > strings.Index(limactlCalls, "repo-warm-marker") {
-		t.Errorf("top-level warm must be injected before repo-level warm:\n%s", limactlCalls)
+	if strings.Index(limactlCalls, "echo top-start-ran > /tmp/top-start-ran") > strings.Index(limactlCalls, "repo-start-marker") {
+		t.Errorf("top-level start must be injected before repo-level start:\n%s", limactlCalls)
 	}
 }
 
-func TestAddCommandWithoutWarmDoesNotInjectProvision(t *testing.T) {
+func TestAddCommandWithoutStartDoesNotInjectProvision(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
 	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 	noStartFlagValue = false
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
 	if err != nil {
-		t.Fatalf("add without warm failed: %v (output: %s)", err, stdoutBuffer.String())
+		t.Fatalf("add without start failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "--set") {
-		t.Errorf("add without warm passed --set to limactl clone")
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "--set") {
+		t.Errorf("add without start passed --set to limactl clone")
 	}
 }

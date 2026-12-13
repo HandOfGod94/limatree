@@ -12,14 +12,14 @@ const limatreeConfigWithRepoForInfoTest = "project: myapp\nlima-config: lima.yam
 func TestInfoCommandWithoutWorkspaceShowsConfigBaseAndLimaInfo(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
+	writeFileForBakeTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"hostname\":\"lima-myapp-base\",\"status\":\"Stopped\",\"dir\":\"/fake/.lima/myapp-base\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFileForBakeTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"hostname\":\"lima-myapp-base\",\"status\":\"Stopped\",\"dir\":\"/fake/.lima/myapp-base\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "info"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "info"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("info failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
@@ -46,7 +46,7 @@ func TestInfoCommandWithoutWorkspaceShowsConfigBaseAndLimaInfo(t *testing.T) {
 			t.Errorf("info output does not contain %q:\n%s", expectedOutputFragment, output)
 		}
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if !strings.Contains(limactlCalls, "info") {
 		t.Errorf("info did not call limactl info:\n%s", limactlCalls)
 	}
@@ -55,15 +55,15 @@ func TestInfoCommandWithoutWorkspaceShowsConfigBaseAndLimaInfo(t *testing.T) {
 func TestInfoCommandWithWorkspaceShowsRegistryEntryAndWorkspaceInstance(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
+	writeFileForBakeTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
 	writeRegistryFileForRmTest(t, projectDirectoryPath, registryWithFeatLoginForRmTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n{\"name\":\"myapp-feat-login\",\"status\":\"Running\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFileForBakeTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n{\"name\":\"myapp-feat-login\",\"status\":\"Running\",\"vmType\":\"vz\",\"arch\":\"aarch64\",\"cpus\":4,\"memory\":4294967296,\"disk\":32212254720}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "info", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "info", "feat-login"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("info feat-login failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
@@ -85,31 +85,31 @@ func TestInfoCommandWithWorkspaceShowsRegistryEntryAndWorkspaceInstance(t *testi
 func TestInfoCommandWithoutBuiltBaseSaysBaseIsNotBuilt(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
+	writeFileForBakeTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "info"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "info"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("info without a built base failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
 	output := stdoutBuffer.String()
-	if !strings.Contains(output, "myapp-base") || !strings.Contains(output, "limatree setup") {
-		t.Errorf("info output does not say the base is not built and name limatree setup:\n%s", output)
+	if !strings.Contains(output, "myapp-base") || !strings.Contains(output, "limatree bake") {
+		t.Errorf("info output does not say the base is not built and name limatree bake:\n%s", output)
 	}
 }
 
 func TestInfoCommandRefusesUnregisteredWorkspace(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
+	writeFileForBakeTest(t, limatreeConfigFilePath, limatreeConfigWithRepoForInfoTest)
 	writeRegistryFileForRmTest(t, projectDirectoryPath, registryWithFeatLoginForRmTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "info", "no-such-workspace"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "info", "no-such-workspace"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("info succeeded for an unregistered workspace (output: %s)", stdoutBuffer.String())
 	}

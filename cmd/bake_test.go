@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-func executeRootCommandWithArgumentsForSetupTest(arguments []string, stdoutBuffer *bytes.Buffer) error {
+func executeRootCommandWithArgumentsForBakeTest(arguments []string, stdoutBuffer *bytes.Buffer) error {
 	viper.Reset()
 	configFilePathFlagValue = ""
 	rootCommand.SetArgs(arguments)
@@ -23,7 +23,7 @@ func executeRootCommandWithArgumentsForSetupTest(arguments []string, stdoutBuffe
 	return rootCommand.Execute()
 }
 
-func writeFakeLimactlExecutableForSetupTest(t *testing.T, limactlCallsFilePath string, limactlListJSONFilePath string) string {
+func writeFakeLimactlExecutableForBakeTest(t *testing.T, limactlCallsFilePath string, limactlListJSONFilePath string) string {
 	t.Helper()
 	fakeLimactlDirectoryPath := t.TempDir()
 	fakeLimactlExecutablePath := filepath.Join(fakeLimactlDirectoryPath, "limactl")
@@ -46,15 +46,15 @@ func writeFakeLimactlExecutableForSetupTest(t *testing.T, limactlCallsFilePath s
 	return fakeLimactlExecutablePath
 }
 
-func createHostGitRepositoryForSetupTest(t *testing.T, repositoryDirectoryPath string) {
+func createHostGitRepositoryForBakeTest(t *testing.T, repositoryDirectoryPath string) {
 	t.Helper()
 	if err := os.MkdirAll(repositoryDirectoryPath, 0o755); err != nil {
 		t.Fatalf("create host git repository directory: %v", err)
 	}
 	for _, gitArguments := range [][]string{
 		{"init", "-b", "main"},
-		{"config", "user.email", "setup-test@limatree.invalid"},
-		{"config", "user.name", "Setup Test"},
+		{"config", "user.email", "bake-test@limatree.invalid"},
+		{"config", "user.name", "Bake Test"},
 	} {
 		gitCommand := exec.Command("git", gitArguments...)
 		gitCommand.Dir = repositoryDirectoryPath
@@ -74,15 +74,15 @@ func createHostGitRepositoryForSetupTest(t *testing.T, repositoryDirectoryPath s
 	}
 }
 
-func writeLimatreeConfigFileForSetupTest(t *testing.T, projectDirectoryPath string, limatreeConfigFileContent string) string {
+func writeLimatreeConfigFileForBakeTest(t *testing.T, projectDirectoryPath string, limatreeConfigFileContent string) string {
 	t.Helper()
-	writeFileForSetupTest(t, filepath.Join(projectDirectoryPath, "lima.yaml"), "minimumLimaVersion: 2.0.0\n")
+	writeFileForBakeTest(t, filepath.Join(projectDirectoryPath, "lima.yaml"), "minimumLimaVersion: 2.0.0\n")
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigFileContent)
+	writeFileForBakeTest(t, limatreeConfigFilePath, limatreeConfigFileContent)
 	return limatreeConfigFilePath
 }
 
-func writeFileForSetupTest(t *testing.T, filePath string, fileContent string) {
+func writeFileForBakeTest(t *testing.T, filePath string, fileContent string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
 		t.Fatalf("create directory for %s: %v", filePath, err)
@@ -92,7 +92,7 @@ func writeFileForSetupTest(t *testing.T, filePath string, fileContent string) {
 	}
 }
 
-func readLimactlCallsFileForSetupTest(t *testing.T, limactlCallsFilePath string) string {
+func readLimactlCallsFileForBakeTest(t *testing.T, limactlCallsFilePath string) string {
 	t.Helper()
 	limactlCallsFileContent, err := os.ReadFile(limactlCallsFilePath)
 	if err != nil {
@@ -104,22 +104,22 @@ func readLimactlCallsFileForSetupTest(t *testing.T, limactlCallsFilePath string)
 	return string(limactlCallsFileContent)
 }
 
-func TestSetupCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
+func TestBakeCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	hostRepositoryDirectoryPath := filepath.Join(t.TempDir(), "host-repo")
-	createHostGitRepositoryForSetupTest(t, hostRepositoryDirectoryPath)
+	createHostGitRepositoryForBakeTest(t, hostRepositoryDirectoryPath)
 	limatreeConfigFileContent := fmt.Sprintf("project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nbake: |\n  apk add postgresql-top-bake\nrepos:\n  - source: %s\n    destination: myapp\n    ref: HEAD\n    bake: |\n      mise install\n", hostRepositoryDirectoryPath)
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, limatreeConfigFileContent)
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, limatreeConfigFileContent)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err != nil {
-		t.Fatalf("setup failed: %v (output: %s)", err, stdoutBuffer.String())
+		t.Fatalf("bake failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
 
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	for _, expectedLimactlCall := range []string{
 		"list --format json",
 		"create --name myapp-base " + filepath.Join(projectDirectoryPath, "lima.yaml"),
@@ -150,109 +150,109 @@ func TestSetupCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
 		t.Errorf("repo baking must run before limactl stop:\n%s", limactlCalls)
 	}
 	if !strings.Contains(stdoutBuffer.String(), "myapp-base") {
-		t.Errorf("setup output does not name the base instance:\n%s", stdoutBuffer.String())
+		t.Errorf("bake output does not name the base instance:\n%s", stdoutBuffer.String())
 	}
 }
 
-func TestSetupCommandRefusesWhenBaseInstanceAlreadyExists(t *testing.T) {
+func TestBakeCommandRefusesWhenBaseInstanceAlreadyExists(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\n")
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limactlListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limactlListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limactlListJSONFilePath)
+	writeFileForBakeTest(t, limactlListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limactlListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err == nil {
-		t.Fatalf("setup succeeded with existing base, want refusal (output: %s)", stdoutBuffer.String())
+		t.Fatalf("bake succeeded with existing base, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "myapp-base") || !strings.Contains(err.Error(), "limactl delete") {
 		t.Errorf("refusal does not name the base and the deliberate delete step: %v", err)
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if strings.Contains(limactlCalls, "create --name") {
-		t.Errorf("setup created a base that already exists:\n%s", limactlCalls)
+		t.Errorf("bake created a base that already exists:\n%s", limactlCalls)
 	}
 }
 
-func TestSetupCommandRefusesDuplicateRepoDestinationBeforeCallingLimactl(t *testing.T) {
+func TestBakeCommandRefusesDuplicateRepoDestinationBeforeCallingLimactl(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	hostRepositoryDirectoryPath := filepath.Join(t.TempDir(), "host-repo")
-	createHostGitRepositoryForSetupTest(t, hostRepositoryDirectoryPath)
+	createHostGitRepositoryForBakeTest(t, hostRepositoryDirectoryPath)
 	limatreeConfigFileContent := fmt.Sprintf("project: myapp\nlima-config: lima.yaml\nrepos:\n  - source: %s\n    destination: same\n    ref: HEAD\n  - source: %s\n    destination: same\n    ref: HEAD\n", hostRepositoryDirectoryPath, hostRepositoryDirectoryPath)
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, limatreeConfigFileContent)
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, limatreeConfigFileContent)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err == nil {
-		t.Fatalf("setup succeeded with duplicate destinations, want refusal (output: %s)", stdoutBuffer.String())
+		t.Fatalf("bake succeeded with duplicate destinations, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "same") {
 		t.Errorf("refusal does not name the duplicate destination: %v", err)
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if strings.Contains(limactlCalls, "create --name") {
-		t.Errorf("setup called limactl create despite invalid repos config:\n%s", limactlCalls)
+		t.Errorf("bake called limactl create despite invalid repos config:\n%s", limactlCalls)
 	}
 }
 
-func TestSetupCommandRefusesRepoDestinationEscapingWorkdir(t *testing.T) {
+func TestBakeCommandRefusesRepoDestinationEscapingWorkdir(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	hostRepositoryDirectoryPath := filepath.Join(t.TempDir(), "host-repo")
-	createHostGitRepositoryForSetupTest(t, hostRepositoryDirectoryPath)
+	createHostGitRepositoryForBakeTest(t, hostRepositoryDirectoryPath)
 	limatreeConfigFileContent := fmt.Sprintf("project: myapp\nlima-config: lima.yaml\nrepos:\n  - source: %s\n    destination: ../outside\n    ref: HEAD\n", hostRepositoryDirectoryPath)
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, limatreeConfigFileContent)
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, limatreeConfigFileContent)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err == nil {
-		t.Fatalf("setup succeeded with escaping destination, want refusal (output: %s)", stdoutBuffer.String())
+		t.Fatalf("bake succeeded with escaping destination, want refusal (output: %s)", stdoutBuffer.String())
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "create --name") {
-		t.Errorf("setup called limactl create despite escaping destination")
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "create --name") {
+		t.Errorf("bake called limactl create despite escaping destination")
 	}
 }
 
-func TestSetupCommandRefusesMissingProjectAndLimaConfig(t *testing.T) {
+func TestBakeCommandRefusesMissingProjectAndLimaConfig(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, "workdir: ~/workspace\n")
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, "workdir: ~/workspace\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err == nil {
-		t.Fatalf("setup succeeded without project/lima-config, want refusal (output: %s)", stdoutBuffer.String())
+		t.Fatalf("bake succeeded without project/lima-config, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "project") {
 		t.Errorf("refusal does not name the missing project key: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "create --name") {
-		t.Errorf("setup called limactl create despite missing config keys")
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "create --name") {
+		t.Errorf("bake called limactl create despite missing config keys")
 	}
 }
 
-func TestSetupCommandStopsBaseWhenTopLevelBakeFails(t *testing.T) {
+func TestBakeCommandStopsBaseWhenTopLevelBakeFails(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
-	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\nbake: |\n  FAIL_TOP_BAKE_MARKER\n")
+	limatreeConfigFilePath := writeLimatreeConfigFileForBakeTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\nbake: |\n  FAIL_TOP_BAKE_MARKER\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
 	t.Setenv("FAKE_LIMACTL_FAIL_SHELL_CONTAINING", "FAIL_TOP_BAKE_MARKER")
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "bake"}, &stdoutBuffer)
 	if err == nil {
-		t.Fatalf("setup succeeded despite failing top-level bake (output: %s)", stdoutBuffer.String())
+		t.Fatalf("bake succeeded despite failing top-level bake (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "bake") {
 		t.Errorf("bake failure error does not name bake: %v", err)
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if !strings.Contains(limactlCalls, "stop myapp-base") {
 		t.Errorf("setup did not stop the base after top-level bake failure:\n%s", limactlCalls)
 	}

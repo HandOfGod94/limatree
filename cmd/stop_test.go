@@ -10,19 +10,19 @@ import (
 func TestStopCommandStopsRegisteredRunningWorkspace(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	writeRegistryFileForRmTest(t, projectDirectoryPath, registryWithFeatLoginForRmTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Running\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFileForBakeTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Running\"}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "stop", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "stop", "feat-login"}, &stdoutBuffer)
 	if err != nil {
 		t.Fatalf("stop failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
-	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	limactlCalls := readLimactlCallsFileForBakeTest(t, limactlCallsFilePath)
 	if !strings.Contains(limactlCalls, "stop myapp-feat-login") {
 		t.Errorf("fake limactl calls do not contain stopping myapp-feat-login:\n%s", limactlCalls)
 	}
@@ -34,22 +34,22 @@ func TestStopCommandStopsRegisteredRunningWorkspace(t *testing.T) {
 func TestStopCommandRefusesAlreadyStoppedWorkspace(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	writeRegistryFileForRmTest(t, projectDirectoryPath, registryWithFeatLoginForRmTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Stopped\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFileForBakeTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Stopped\"}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "stop", "feat-login"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "stop", "feat-login"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("stop succeeded on an already-stopped workspace, want refusal (output: %s)", stdoutBuffer.String())
 	}
 	if !strings.Contains(err.Error(), "already") {
 		t.Errorf("refusal does not say the workspace is already stopped: %v", err)
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "stop myapp-feat-login") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "stop myapp-feat-login") {
 		t.Errorf("stop called limactl stop on an already-stopped workspace")
 	}
 }
@@ -57,19 +57,19 @@ func TestStopCommandRefusesAlreadyStoppedWorkspace(t *testing.T) {
 func TestStopCommandRefusesUnregisteredWorkspace(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
-	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	writeFileForBakeTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
 	writeRegistryFileForRmTest(t, projectDirectoryPath, registryWithFeatLoginForRmTest)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Running\"}\n")
-	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	writeFileForBakeTest(t, limaListJSONFilePath, "{\"name\":\"myapp-feat-login\",\"status\":\"Running\"}\n")
+	writeFakeLimactlExecutableForBakeTest(t, limactlCallsFilePath, limaListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer
-	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "stop", "no-such-workspace"}, &stdoutBuffer)
+	err := executeRootCommandWithArgumentsForBakeTest([]string{"--config", limatreeConfigFilePath, "stop", "no-such-workspace"}, &stdoutBuffer)
 	if err == nil {
 		t.Fatalf("stop succeeded for an unregistered workspace (output: %s)", stdoutBuffer.String())
 	}
-	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "stop ") {
+	if strings.Contains(readLimactlCallsFileForBakeTest(t, limactlCallsFilePath), "stop ") {
 		t.Errorf("stop called limactl stop for an unregistered workspace")
 	}
 }

@@ -1,8 +1,8 @@
 # Limatree
 
-Lima CoW forks of a warmed machine for true multi-agent parallelization.
+Lima CoW forks of a started machine for true multi-agent parallelization.
 
-Warm one Lima VM once — repos, dependencies, Postgres/Redis data files, all on
+Start one Lima VM once — repos, dependencies, Postgres/Redis data files, all on
 its disk. Stop it, freeze it as a snapshot, then fork a workspace per agent
 with `limactl clone` (APFS copy-on-write on macOS). Each workspace is a
 separate machine — the container analogue, but a whole VM — whose disk blocks
@@ -12,7 +12,7 @@ database, no compose-project juggling.
 
 Limatree knows nothing about git inside a workspace: a workspace may hold
 many repos on any branches, and checking those out there is work done
-*inside* it. The one exception is `setup`, which bakes the host repos listed
+*inside* it. The one exception is `bake`, which bakes the host repos listed
 under `repos:` in `limatree.yaml` into the base (under `workdir:`, default
 `~/workspace`) so every workspace inherits them.
 
@@ -40,11 +40,11 @@ invariants, and package rules.
 ## Commands (TODO)
 
 - [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template (`lima.yaml`) + `.limatree/` state dir
-- [x] `limatree setup` — set up the base instance from `lima-config:` (starter `lima.yaml`), run top-level `bake:`, bake in each `repos:` entry (bundle → checkout under `workdir:` → run its `bake:`), stop it cleanly
+- [x] `limatree bake` — bake the base instance from `lima-config:` (starter `lima.yaml`), run top-level `bake:`, bake in each `repos:` entry (bundle → checkout under `workdir:` → run its `bake:`), stop it cleanly
 - [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot (deferred; `add` forks from base for now)
 - [ ] `limatree snapshot list` — list snapshots
 - [ ] `limatree snapshot delete <tag>` — delete a snapshot
-- [x] `limatree add <workspace> [--no-start]` — fork a workspace from the stopped base instance, injecting `warm:` scripts as provision at clone time
+- [x] `limatree add <workspace> [--no-start]` — fork a workspace from the stopped base instance, injecting `start:` scripts as provision at clone time
 - [x] `limatree rm <workspace> --force` — stop (if running) and delete a workspace + registry entry
 - [x] `limatree ls` — list workspaces with source instance and status
 - [x] `limatree start <workspace>` — start a stopped workspace

@@ -13,25 +13,25 @@ import (
 	"github.com/spf13/viper"
 )
 
-var setupCommand = &cobra.Command{
-	Use:   "setup",
-	Short: "Set up the base instance from lima-config and bake repos into it",
+var bakeCommand = &cobra.Command{
+	Use:   "bake",
+	Short: "Bake the base instance from lima-config and bake repos into it",
 	Args:  cobra.NoArgs,
 	RunE: func(executingCommand *cobra.Command, arguments []string) error {
-		return setupBaseInstanceForProject(executingCommand)
+		return bakeBaseInstanceForProject(executingCommand)
 	},
 }
 
 func init() {
-	rootCommand.AddCommand(setupCommand)
+	rootCommand.AddCommand(bakeCommand)
 }
 
-type repoEntryForSetup struct {
+type repoEntryForBake struct {
 	sourceHostPath      string
 	destinationInGuest  string
 	ref                 string
 	bakeScriptInGuest   string
-	warmScriptInGuest   string
+	startScriptInGuest  string
 	absoluteSourcePath  string
 	bundleFilePath      string
 	bundleBaseName      string
@@ -50,13 +50,13 @@ type limaInstanceSummaryFromListJSON struct {
 	Disk     int64  `json:"disk"`
 }
 
-var projectNamePatternForSetup = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var projectNamePatternForBake = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-var workdirPathPatternForSetup = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
+var workdirPathPatternForBake = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
 
-var destinationPathSegmentPatternForSetup = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+var destinationPathSegmentPatternForBake = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
+func bakeBaseInstanceForProject(executingCommand *cobra.Command) error {
 	projectName, err := projectNameFromLimatreeConfigInViper()
 	if err != nil {
 		return err
@@ -72,15 +72,15 @@ func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
 	limatreeConfigFileUsed := viper.ConfigFileUsed()
 	limatreeConfigDirectoryPath := directoryOfLimatreeConfigFileUsed(limatreeConfigFileUsed)
 
-	repoEntriesForSetup, err := repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath)
+	repoEntriesForBake, err := repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath)
 	if err != nil {
 		return err
 	}
-	if err := validateRepoEntriesRefExistInHostRepositories(repoEntriesForSetup); err != nil {
+	if err := validateRepoEntriesRefExistInHostRepositories(repoEntriesForBake); err != nil {
 		return err
 	}
-	for repoEntryIndex := range repoEntriesForSetup {
-		prepareBundlePathsForRepoEntry(&repoEntriesForSetup[repoEntryIndex], repoEntryIndex, limatreeConfigDirectoryPath)
+	for repoEntryIndex := range repoEntriesForBake {
+		prepareBundlePathsForRepoEntry(&repoEntriesForBake[repoEntryIndex], repoEntryIndex, limatreeConfigDirectoryPath)
 	}
 
 	baseInstanceName := baseVMInstanceNameFromProjectName(projectName)
@@ -89,7 +89,7 @@ func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
 		return err
 	}
 	if baseInstanceAlreadyExists {
-		return fmt.Errorf("base instance %s already exists: rebuilding is deliberate, run limactl delete %s first, then limatree setup again", baseInstanceName, baseInstanceName)
+		return fmt.Errorf("base instance %s already exists: rebuilding is deliberate, run limactl delete %s first, then limatree bake again", baseInstanceName, baseInstanceName)
 	}
 
 	limaConfigArgumentForCreate := limaConfigArgumentForLimactlCreate(limaConfigReference, limatreeConfigDirectoryPath)
@@ -114,11 +114,11 @@ func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
 		}
 	}
 
-	for _, repoEntryForSetup := range repoEntriesForSetup {
-		if err := bakeRepoEntryIntoBaseInstance(executingCommand, baseInstanceName, repoEntryForSetup, guestWorkdirExpression); err != nil {
+	for _, repoEntryForBake := range repoEntriesForBake {
+		if err := bakeRepoEntryIntoBaseInstance(executingCommand, baseInstanceName, repoEntryForBake, guestWorkdirExpression); err != nil {
 			return stopBaseInstanceAfterBakeFailure(executingCommand, baseInstanceName, err)
 		}
-		fmt.Fprintf(outputWriter, "baked repo %s at %s/%s (ref %s)\n", repoEntryForSetup.destinationInGuest, workdirFromConfig, repoEntryForSetup.destinationInGuest, repoEntryForSetup.ref)
+		fmt.Fprintf(outputWriter, "baked repo %s at %s/%s (ref %s)\n", repoEntryForBake.destinationInGuest, workdirFromConfig, repoEntryForBake.destinationInGuest, repoEntryForBake.ref)
 	}
 
 	fmt.Fprintf(outputWriter, "stopping base instance %s\n", baseInstanceName)
@@ -126,17 +126,17 @@ func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
 		return fmt.Errorf("stop base instance %s: %w", baseInstanceName, err)
 	}
 
-	fmt.Fprintf(outputWriter, "set up base instance %s (stopped)\nnext: limatree snapshot create v1\n", baseInstanceName)
+	fmt.Fprintf(outputWriter, "baked base instance %s (stopped)\nnext: limatree snapshot create v1\n", baseInstanceName)
 	return nil
 }
 
 func projectNameFromLimatreeConfigInViper() (string, error) {
 	projectName := strings.TrimSpace(viper.GetString("project"))
 	if projectName == "" {
-		return "", fmt.Errorf("limatree.yaml has no project: set project and run limatree setup again")
+		return "", fmt.Errorf("limatree.yaml has no project: set project and run limatree bake again")
 	}
-	if !projectNamePatternForSetup.MatchString(projectName) {
-		return "", fmt.Errorf("project %q in limatree.yaml is not a valid project name slug: use lowercase letters, digits, and hyphens, then run limatree setup again", projectName)
+	if !projectNamePatternForBake.MatchString(projectName) {
+		return "", fmt.Errorf("project %q in limatree.yaml is not a valid project name slug: use lowercase letters, digits, and hyphens, then run limatree bake again", projectName)
 	}
 	return projectName, nil
 }
@@ -144,7 +144,7 @@ func projectNameFromLimatreeConfigInViper() (string, error) {
 func limaConfigReferenceFromLimatreeConfigInViper() (string, error) {
 	limaConfigReference := strings.TrimSpace(viper.GetString("lima-config"))
 	if limaConfigReference == "" {
-		return "", fmt.Errorf("limatree.yaml has no lima-config: set lima-config to a Lima template reference, then run limatree setup again")
+		return "", fmt.Errorf("limatree.yaml has no lima-config: set lima-config to a Lima template reference, then run limatree bake again")
 	}
 	return limaConfigReference, nil
 }
@@ -154,11 +154,11 @@ func workdirFromLimatreeConfigInViper() (string, error) {
 	if workdir == "" {
 		workdir = "~/workspace"
 	}
-	if !workdirPathPatternForSetup.MatchString(workdir) {
-		return "", fmt.Errorf("workdir %q in limatree.yaml contains unsupported characters: use a guest path like ~/workspace, then run limatree setup again", workdir)
+	if !workdirPathPatternForBake.MatchString(workdir) {
+		return "", fmt.Errorf("workdir %q in limatree.yaml contains unsupported characters: use a guest path like ~/workspace, then run limatree bake again", workdir)
 	}
 	if strings.Contains(workdir, "..") {
-		return "", fmt.Errorf("workdir %q in limatree.yaml must not contain ..: fix workdir and run limatree setup again", workdir)
+		return "", fmt.Errorf("workdir %q in limatree.yaml must not contain ..: fix workdir and run limatree bake again", workdir)
 	}
 	return workdir, nil
 }
@@ -170,53 +170,53 @@ func directoryOfLimatreeConfigFileUsed(limatreeConfigFileUsed string) string {
 	return filepath.Dir(limatreeConfigFileUsed)
 }
 
-func repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath string) ([]repoEntryForSetup, error) {
+func repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath string) ([]repoEntryForBake, error) {
 	rawReposValue := viper.Get("repos")
 	if rawReposValue == nil {
 		return nil, nil
 	}
 	rawRepoEntries, ok := rawReposValue.([]interface{})
 	if !ok {
-		return nil, fmt.Errorf("repos in limatree.yaml must be a list of entries with source, destination, and ref: fix repos and run limatree setup again")
+		return nil, fmt.Errorf("repos in limatree.yaml must be a list of entries with source, destination, and ref: fix repos and run limatree bake again")
 	}
 
-	repoEntriesForSetup := make([]repoEntryForSetup, 0, len(rawRepoEntries))
+	repoEntriesForBake := make([]repoEntryForBake, 0, len(rawRepoEntries))
 	destinationsSeen := map[string]bool{}
 	for _, rawRepoEntry := range rawRepoEntries {
 		repoEntryMap, ok := rawRepoEntry.(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("each repos entry in limatree.yaml must set source, destination, and ref: fix repos and run limatree setup again")
+			return nil, fmt.Errorf("each repos entry in limatree.yaml must set source, destination, and ref: fix repos and run limatree bake again")
 		}
-		entryForSetup := repoEntryForSetup{
+		entryForBake := repoEntryForBake{
 			sourceHostPath:     strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "source")),
 			destinationInGuest: strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "destination")),
 			ref:                strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "ref")),
 			bakeScriptInGuest:  stringValueFromRepoEntryMap(repoEntryMap, "bake"),
-			warmScriptInGuest:  stringValueFromRepoEntryMap(repoEntryMap, "warm"),
+			startScriptInGuest: stringValueFromRepoEntryMap(repoEntryMap, "start"),
 		}
-		if entryForSetup.sourceHostPath == "" {
-			return nil, fmt.Errorf("a repos entry in limatree.yaml has no source: set source, then run limatree setup again")
+		if entryForBake.sourceHostPath == "" {
+			return nil, fmt.Errorf("a repos entry in limatree.yaml has no source: set source, then run limatree bake again")
 		}
-		if entryForSetup.destinationInGuest == "" {
-			return nil, fmt.Errorf("repos entry with source %s has no destination: set destination, then run limatree setup again", entryForSetup.sourceHostPath)
+		if entryForBake.destinationInGuest == "" {
+			return nil, fmt.Errorf("repos entry with source %s has no destination: set destination, then run limatree bake again", entryForBake.sourceHostPath)
 		}
-		if err := validateDestinationInGuest(entryForSetup.destinationInGuest); err != nil {
+		if err := validateDestinationInGuest(entryForBake.destinationInGuest); err != nil {
 			return nil, err
 		}
-		if destinationsSeen[entryForSetup.destinationInGuest] {
-			return nil, fmt.Errorf("destination %s is used by more than one repos entry: make destinations unique and run limatree setup again", entryForSetup.destinationInGuest)
+		if destinationsSeen[entryForBake.destinationInGuest] {
+			return nil, fmt.Errorf("destination %s is used by more than one repos entry: make destinations unique and run limatree bake again", entryForBake.destinationInGuest)
 		}
-		destinationsSeen[entryForSetup.destinationInGuest] = true
-		if entryForSetup.ref == "" {
-			return nil, fmt.Errorf("repos entry with destination %s has no ref: set ref, then run limatree setup again", entryForSetup.destinationInGuest)
+		destinationsSeen[entryForBake.destinationInGuest] = true
+		if entryForBake.ref == "" {
+			return nil, fmt.Errorf("repos entry with destination %s has no ref: set ref, then run limatree bake again", entryForBake.destinationInGuest)
 		}
-		if strings.ContainsAny(entryForSetup.ref, "\"'$\\;|&` \t\r\n") {
-			return nil, fmt.Errorf("ref %q for destination %s contains unsupported characters: fix ref and run limatree setup again", entryForSetup.ref, entryForSetup.destinationInGuest)
+		if strings.ContainsAny(entryForBake.ref, "\"'$\\;|&` \t\r\n") {
+			return nil, fmt.Errorf("ref %q for destination %s contains unsupported characters: fix ref and run limatree bake again", entryForBake.ref, entryForBake.destinationInGuest)
 		}
-		entryForSetup.absoluteSourcePath = absoluteSourcePathFromConfig(entryForSetup.sourceHostPath, limatreeConfigDirectoryPath)
-		repoEntriesForSetup = append(repoEntriesForSetup, entryForSetup)
+		entryForBake.absoluteSourcePath = absoluteSourcePathFromConfig(entryForBake.sourceHostPath, limatreeConfigDirectoryPath)
+		repoEntriesForBake = append(repoEntriesForBake, entryForBake)
 	}
-	return repoEntriesForSetup, nil
+	return repoEntriesForBake, nil
 }
 
 func stringValueFromRepoEntryMap(repoEntryMap map[string]interface{}, key string) string {
@@ -228,15 +228,15 @@ func stringValueFromRepoEntryMap(repoEntryMap map[string]interface{}, key string
 
 func validateDestinationInGuest(destinationInGuest string) error {
 	if filepath.IsAbs(destinationInGuest) {
-		return fmt.Errorf("destination %s must be relative to workdir, not absolute: fix destination and run limatree setup again", destinationInGuest)
+		return fmt.Errorf("destination %s must be relative to workdir, not absolute: fix destination and run limatree bake again", destinationInGuest)
 	}
 	cleanedDestination := filepath.Clean(destinationInGuest)
 	if cleanedDestination == "." || cleanedDestination == ".." || strings.HasPrefix(cleanedDestination, "../") {
-		return fmt.Errorf("destination %s must stay under workdir: remove .. and run limatree setup again", destinationInGuest)
+		return fmt.Errorf("destination %s must stay under workdir: remove .. and run limatree bake again", destinationInGuest)
 	}
 	for _, destinationPathSegment := range strings.Split(cleanedDestination, "/") {
-		if !destinationPathSegmentPatternForSetup.MatchString(destinationPathSegment) {
-			return fmt.Errorf("destination %s contains unsupported path segment %q: use only letters, digits, dots, underscores, and hyphens, then run limatree setup again", destinationInGuest, destinationPathSegment)
+		if !destinationPathSegmentPatternForBake.MatchString(destinationPathSegment) {
+			return fmt.Errorf("destination %s contains unsupported path segment %q: use only letters, digits, dots, underscores, and hyphens, then run limatree bake again", destinationInGuest, destinationPathSegment)
 		}
 	}
 	return nil
@@ -253,23 +253,23 @@ func absoluteSourcePathFromConfig(sourceHostPath string, limatreeConfigDirectory
 	return absoluteSourcePath
 }
 
-func validateRepoEntriesRefExistInHostRepositories(repoEntriesForSetup []repoEntryForSetup) error {
-	for _, repoEntryForSetup := range repoEntriesForSetup {
-		if _, err := os.Stat(repoEntryForSetup.absoluteSourcePath); err != nil {
-			return fmt.Errorf("source %s for destination %s does not exist: fix source and run limatree setup again", repoEntryForSetup.sourceHostPath, repoEntryForSetup.destinationInGuest)
+func validateRepoEntriesRefExistInHostRepositories(repoEntriesForBake []repoEntryForBake) error {
+	for _, repoEntryForBake := range repoEntriesForBake {
+		if _, err := os.Stat(repoEntryForBake.absoluteSourcePath); err != nil {
+			return fmt.Errorf("source %s for destination %s does not exist: fix source and run limatree bake again", repoEntryForBake.sourceHostPath, repoEntryForBake.destinationInGuest)
 		}
-		verifyRefCommand := exec.Command("git", "-C", repoEntryForSetup.absoluteSourcePath, "rev-parse", "--verify", repoEntryForSetup.ref+"^{commit}")
+		verifyRefCommand := exec.Command("git", "-C", repoEntryForBake.absoluteSourcePath, "rev-parse", "--verify", repoEntryForBake.ref+"^{commit}")
 		if output, err := verifyRefCommand.CombinedOutput(); err != nil {
-			return fmt.Errorf("ref %s does not exist in source %s for destination %s: fix ref or source and run limatree setup again (%s)", repoEntryForSetup.ref, repoEntryForSetup.sourceHostPath, repoEntryForSetup.destinationInGuest, strings.TrimSpace(string(output)))
+			return fmt.Errorf("ref %s does not exist in source %s for destination %s: fix ref or source and run limatree bake again (%s)", repoEntryForBake.ref, repoEntryForBake.sourceHostPath, repoEntryForBake.destinationInGuest, strings.TrimSpace(string(output)))
 		}
 	}
 	return nil
 }
 
-func prepareBundlePathsForRepoEntry(repoEntryForSetup *repoEntryForSetup, repoEntryIndex int, limatreeConfigDirectoryPath string) {
-	repoEntryForSetup.bundleBaseName = fmt.Sprintf("repo-%d.bundle", repoEntryIndex+1)
-	repoEntryForSetup.bundleFilePath = filepath.Join(limatreeConfigDirectoryPath, ".limatree", "bundles", repoEntryForSetup.bundleBaseName)
-	repoEntryForSetup.guestBundleFilePath = "$HOME/" + repoEntryForSetup.bundleBaseName
+func prepareBundlePathsForRepoEntry(repoEntryForBake *repoEntryForBake, repoEntryIndex int, limatreeConfigDirectoryPath string) {
+	repoEntryForBake.bundleBaseName = fmt.Sprintf("repo-%d.bundle", repoEntryIndex+1)
+	repoEntryForBake.bundleFilePath = filepath.Join(limatreeConfigDirectoryPath, ".limatree", "bundles", repoEntryForBake.bundleBaseName)
+	repoEntryForBake.guestBundleFilePath = "$HOME/" + repoEntryForBake.bundleBaseName
 }
 
 func baseVMInstanceNameFromProjectName(projectName string) string {
@@ -341,46 +341,46 @@ func guestWorkdirShellExpressionFromWorkdir(workdir string) string {
 	return "$HOME/" + workdir
 }
 
-func bakeRepoEntryIntoBaseInstance(executingCommand *cobra.Command, baseInstanceName string, repoEntryForSetup repoEntryForSetup, guestWorkdirExpression string) error {
-	if err := os.MkdirAll(filepath.Dir(repoEntryForSetup.bundleFilePath), 0o755); err != nil {
-		return fmt.Errorf("create bundle directory for destination %s: %w", repoEntryForSetup.destinationInGuest, err)
+func bakeRepoEntryIntoBaseInstance(executingCommand *cobra.Command, baseInstanceName string, repoEntryForBake repoEntryForBake, guestWorkdirExpression string) error {
+	if err := os.MkdirAll(filepath.Dir(repoEntryForBake.bundleFilePath), 0o755); err != nil {
+		return fmt.Errorf("create bundle directory for destination %s: %w", repoEntryForBake.destinationInGuest, err)
 	}
-	bundleCreateCommand := exec.Command("git", "-C", repoEntryForSetup.absoluteSourcePath, "bundle", "create", repoEntryForSetup.bundleFilePath, repoEntryForSetup.ref)
+	bundleCreateCommand := exec.Command("git", "-C", repoEntryForBake.absoluteSourcePath, "bundle", "create", repoEntryForBake.bundleFilePath, repoEntryForBake.ref)
 	bundleCreateCommand.Stdout = executingCommand.OutOrStdout()
 	bundleCreateCommand.Stderr = executingCommand.ErrOrStderr()
 	bundleCreateCommand.Stdin = executingCommand.InOrStdin()
 	if err := bundleCreateCommand.Run(); err != nil {
-		return fmt.Errorf("bundle source %s at ref %s for destination %s: %w", repoEntryForSetup.sourceHostPath, repoEntryForSetup.ref, repoEntryForSetup.destinationInGuest, err)
+		return fmt.Errorf("bundle source %s at ref %s for destination %s: %w", repoEntryForBake.sourceHostPath, repoEntryForBake.ref, repoEntryForBake.destinationInGuest, err)
 	}
 	defer func() {
-		_ = os.Remove(repoEntryForSetup.bundleFilePath)
+		_ = os.Remove(repoEntryForBake.bundleFilePath)
 	}()
 
-	guestBundleCopyTarget := baseInstanceName + ":~/" + repoEntryForSetup.bundleBaseName
-	if err := runLimactlCommandWithStdioPassthrough(executingCommand, "copy", repoEntryForSetup.bundleFilePath, guestBundleCopyTarget); err != nil {
-		return fmt.Errorf("copy bundle for destination %s into base instance %s: %w", repoEntryForSetup.destinationInGuest, baseInstanceName, err)
+	guestBundleCopyTarget := baseInstanceName + ":~/" + repoEntryForBake.bundleBaseName
+	if err := runLimactlCommandWithStdioPassthrough(executingCommand, "copy", repoEntryForBake.bundleFilePath, guestBundleCopyTarget); err != nil {
+		return fmt.Errorf("copy bundle for destination %s into base instance %s: %w", repoEntryForBake.destinationInGuest, baseInstanceName, err)
 	}
 
-	guestCloneScript := guestCloneScriptForRepoEntry(repoEntryForSetup, guestWorkdirExpression)
+	guestCloneScript := guestCloneScriptForRepoEntry(repoEntryForBake, guestWorkdirExpression)
 	if err := runLimactlCommandWithStdioPassthrough(executingCommand, "shell", baseInstanceName, "sh", "-c", guestCloneScript); err != nil {
-		return fmt.Errorf("clone destination %s from bundle at ref %s inside base instance %s: %w", repoEntryForSetup.destinationInGuest, repoEntryForSetup.ref, baseInstanceName, err)
+		return fmt.Errorf("clone destination %s from bundle at ref %s inside base instance %s: %w", repoEntryForBake.destinationInGuest, repoEntryForBake.ref, baseInstanceName, err)
 	}
 	return nil
 }
 
-func guestCloneScriptForRepoEntry(repoEntryForSetup repoEntryForSetup, guestWorkdirExpression string) string {
-	guestDestinationPath := guestWorkdirExpression + "/" + repoEntryForSetup.destinationInGuest
+func guestCloneScriptForRepoEntry(repoEntryForBake repoEntryForBake, guestWorkdirExpression string) string {
+	guestDestinationPath := guestWorkdirExpression + "/" + repoEntryForBake.destinationInGuest
 	var guestCloneScriptBuilder strings.Builder
 	guestCloneScriptBuilder.WriteString("set -eu\n")
 	guestCloneScriptBuilder.WriteString(fmt.Sprintf("mkdir -p \"%s\"\n", guestWorkdirExpression))
-	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git clone \"%s\" \"%s\"\n", repoEntryForSetup.guestBundleFilePath, guestDestinationPath))
-	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git -C \"%s\" checkout \"%s\"\n", guestDestinationPath, repoEntryForSetup.ref))
-	if strings.TrimSpace(repoEntryForSetup.bakeScriptInGuest) != "" {
-		bakeScriptInGuest := strings.TrimSuffix(repoEntryForSetup.bakeScriptInGuest, "\n")
+	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git clone \"%s\" \"%s\"\n", repoEntryForBake.guestBundleFilePath, guestDestinationPath))
+	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git -C \"%s\" checkout \"%s\"\n", guestDestinationPath, repoEntryForBake.ref))
+	if strings.TrimSpace(repoEntryForBake.bakeScriptInGuest) != "" {
+		bakeScriptInGuest := strings.TrimSuffix(repoEntryForBake.bakeScriptInGuest, "\n")
 		guestCloneScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
 		guestCloneScriptBuilder.WriteString(fmt.Sprintf("(\ncd \"%s\"\n%s\n)\n", guestDestinationPath, bakeScriptInGuest))
 	}
-	guestCloneScriptBuilder.WriteString(fmt.Sprintf("rm -f \"%s\"\n", repoEntryForSetup.guestBundleFilePath))
+	guestCloneScriptBuilder.WriteString(fmt.Sprintf("rm -f \"%s\"\n", repoEntryForBake.guestBundleFilePath))
 	return guestCloneScriptBuilder.String()
 }
 
