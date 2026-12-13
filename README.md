@@ -40,7 +40,7 @@ invariants, and package rules.
 ## Commands (TODO)
 
 - [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template (`lima.yaml` composing `base.yaml`) + `.limatree/` state dir
-- [ ] `limatree setup` — create the base instance, bake in each `repos:` entry (bundle → checkout under `workdir:` → run its multiline `setup:`), stop it cleanly
+- [x] `limatree setup` — set up the base instance from `lima-config:` (`lima.yaml` composing `base.yaml`), bake in each `repos:` entry (bundle → checkout under `workdir:` → run its multiline `setup:`), stop it cleanly
 - [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot
 - [ ] `limatree snapshot list` — list snapshots
 - [ ] `limatree snapshot delete <tag>` — delete a snapshot

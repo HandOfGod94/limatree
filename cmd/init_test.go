@@ -37,6 +37,12 @@ func TestInitCommandWritesLimatreeConfigStarterLimaTemplateAndStateDirectory(t *
 	if err := executeRootCommandWithArgumentsForInitTest([]string{"init", targetDirectoryPath}, &stdoutBuffer); err != nil {
 		t.Fatalf("init in missing target directory failed: %v (output: %s)", err, stdoutBuffer.String())
 	}
+	if !strings.Contains(stdoutBuffer.String(), "limatree setup") {
+		t.Errorf("init output does not name limatree build as the next command:\n%s", stdoutBuffer.String())
+	}
+	if strings.Contains(stdoutBuffer.String(), "limatree build") {
+		t.Errorf("init output still names the old limatree build command:\n%s", stdoutBuffer.String())
+	}
 
 	limatreeConfigFilePath := filepath.Join(targetDirectoryPath, "limatree.yaml")
 	freshViper := readLimatreeConfigFileWithFreshViperForInitTest(limatreeConfigFilePath)

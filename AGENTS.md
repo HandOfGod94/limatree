@@ -85,15 +85,16 @@ it — repos, services, agents — is workload, not limatree's concern.
    of it. Limatree adds only what Lima's flat global namespace lacks: project
    naming/scoping (`<project>-base`, `<project>-snapshot-<tag>`,
    `<project>-<workspace>`), provenance (which snapshot each workspace forked
-   from), guarded sequences (`setup` = create → start → wait ready → for each
-   `repos:` entry: bundle the host `source:` at `ref:`, copy the bundle in,
-   clone/check out at `workdir:`/`destination:`, run `setup:` once in the
-   guest → stop; snapshot requires a stopped base), and `init` scaffolding.
-   Passthrough commands (`start`/`stop`/`shell`/`exec`/`rm`/`ls`) only resolve short names,
+   from), guarded sequences (`setup` = create the base from `lima-config:`
+   — the Lima template, e.g. `lima.yaml` composing `base.yaml` — start it,
+   wait ready, for each `repos:` entry bundle the host `source:` at `ref:`,
+   copy the bundle in, clone/check out at `workdir:`/`destination:`, run
+   `setup:` once in the guest → stop; snapshot requires a stopped base), and
+   `init` scaffolding. Passthrough commands (`start`/`stop`/`shell`/`exec`/`rm`/`ls`) only resolve short names,
    apply safety refusals, and call `limactl`. If a command cannot point at
    naming, provenance, a guarded sequence, or scaffolding, it should not exist
    — use `limactl` directly. There is no project-level `build:`/`warm:` step
-   list: per-boot install/seed work is `provision:` in the Lima template, run
+   list in `limatree.yaml`: per-boot install/seed work is `provision:` in the Lima template, run
    every boot with guards. The per-repo `setup:` script is different — it
    runs exactly once, at base-bake time inside `setup`, never per boot.
 
@@ -123,7 +124,8 @@ it — repos, services, agents — is workload, not limatree's concern.
   under `workdir:`, unique across entries, no `..`; `ref:` — git ref bundled
   from the source (committed history only; uncommitted work never transfers)
   and checked out at the destination; `setup:` — optional multiline shell run
-  once in the guest at the destination during `setup` (never per boot).
+  once in the guest at the destination during `setup` (never per boot). The
+  The per-repo `setup:` script runs inside the `setup` command.
 - **Lima template** (referenced by `lima-config:` in `limatree.yaml`) — a Lima
   YAML file (or any locator `limactl create` accepts) holding Lima's own schema:
   images, sizing, mounts, and per-boot `provision:` scripts that install deps
@@ -148,7 +150,7 @@ name per command (per the DDD rule below).
 | `limatree` (root) | prints help; loads config into Viper on subcommand runs | ✅ |
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
 | `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template (`lima.yaml` + `base.yaml`) + `.limatree/` state dir; refuse overwrite | ✅ |
-| `limatree setup` | Create the base from `lima-config:`, start it (template `provision:` runs), wait ready, bake each `repos:` entry in (bundle → clone/checkout under `workdir:` → run its `setup:`), stop it cleanly | 🚧 TODO |
+| `limatree setup` | Set up the base: create it from `lima-config:` (the Lima template — `lima.yaml` composing `base.yaml`), start it (template `provision:` runs), wait ready, bake each `repos:` entry in (bundle → clone/checkout under `workdir:` → run its `setup:`), stop it cleanly; refuse if the base already exists | ✅ |
 | `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | 🚧 TODO |
 | `limatree snapshot list` | List snapshots | 🚧 TODO |
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | 🚧 TODO |
@@ -188,7 +190,7 @@ tmpl/                   embedded Go templates for files commands scaffold
   at `setup` time (per-repo `setup:` script included); per-boot install/seed
   work is `provision:` in the Lima template. Anything else inside a workspace
   stays manual (via `shell`/`exec`) — a workspace already inherits the base's
-  installed deps via the disk fork. `add` never re-runs repo setup.
+  installed deps via the disk fork. `add` never re-runs the repo `setup:` script.
 - **Prune/GC of stale workspaces**, disk-usage reporting (`du` per workspace),
   port publishing from guests to host — deferred, likely future subcommands.
 
