@@ -1,2 +1,6 @@
 [tools]
 go = "1.27"
+
+[tasks.build]
+description = "Build the limatree binary"
+run = "mkdir -p dist && go build -o dist/limatree ."

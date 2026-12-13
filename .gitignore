@@ -1,4 +1,4 @@
 .limatree/
-limatree
+dist/
 *.test
 coverage.out

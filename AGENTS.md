@@ -30,8 +30,9 @@ each clone is a separate machine with private `localhost` services.
 
 1. **Golden is stopped and immutable.** Clone only from a stopped golden
    (clean Postgres/Redis shutdown ⇒ consistent files; crash recovery replays
-   WAL if not). Never boot the golden to serve agents. Rebuild = explicit
-   `golden rebuild --yes`, never implicit.
+   WAL if not). Never boot the golden to serve agents. Rebuilding the golden
+   is a deliberate, explicitly confirmed user action, never an implicit side
+   effect of forking a clone.
 2. **Everything that must fork lives on the instance disk**
    (`~/.lima/*/disk`): repo, `node_modules`/deps, Postgres `PGDATA`, Redis dir.
    Anything on a Lima host mount (default: your home dir via virtiofs) is
@@ -61,48 +62,44 @@ each clone is a separate machine with private `localhost` services.
 - **Warm steps** (`warm:` in `limatree.yaml`) — run once while baking golden.
 - **Setup steps** (`setup:`) — per-clone, after first boot (e.g. branch checkout).
   *Not yet automated* — see status below.
-- **Registry** — `<project>/.limatree/registry.json`: `{name, branch, limaInstance,
-  golden, createdAt}`. Lima knows instances; only we know which branch each is.
-  `.limatree/` is gitignored local state.
+- **Branch-to-clone record** — undecided. The previous registry
+  (`internal/registry`) was deleted on purpose; how (or whether) limatree
+  records which branch each clone is for gets designed when the first
+  commands land. Lima knows instances; only we would know the branch.
 - **Guest path** — repo location *inside* the guest, on the instance disk.
 
 ## CLI map (Cobra, `cmd/`)
 
+No subcommands exist yet. All previously scaffolded commands were removed
+deliberately; commands are added one at a time as the user directs — do not
+speculatively re-add a command surface.
+
 | Command | Purpose | Status |
 |---|---|---|
-| `limatree init [dir]` | write `limatree.yaml`, `.limatree/`, gitignore entry | ✅ |
-| `limatree doctor` | check limactl, platform, config | ✅ |
-| `limatree config` | print effective config | ✅ |
-| `limatree golden create` | `limactl create` golden from `lima.template` | ✅ thin |
-| `limatree golden status` | golden instance status; warns if running | ✅ |
-| `limatree golden rebuild --yes` | stop+delete+recreate golden | ✅ thin |
-| `limatree new <name> --branch <b>` (aliases `clone`/`fork`/`create`) | clone stopped golden, `--start`, register | ✅ thin |
-| `limatree list` (`ls`/`ps`) | registry + `limactl list` status table | ✅ |
-| `limatree shell <name> [cmd...]` | `limactl shell --start` | ✅ |
-| `limatree start/stop <name>` | lifecycle | ✅ |
-| `limatree rm <name> --force` | stop+delete instance, unregister. Refuses golden | ✅ |
+| `limatree` (root) | prints help; loads config into Viper on subcommand runs | ✅ |
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
+| everything else | golden create/fork/list/shell/lifecycle/… | 🚧 not built — awaiting direction |
 
 ## Package layout (keep it this shape)
 
 ```
 main.go                 → cmd.Execute()
-cmd/                    one file per command group (root, init, golden, new,
-                        list, lifecycle, doctor) — Cobra wires parents in init()
-internal/config/        limatree.yaml load/write/validate, instance naming
-internal/registry/      .limatree/registry.json
-internal/lima/          thin pass-through to `limactl` CLI (exec). No policy here.
+cmd/root.go             root command + Viper wiring only, until a command is directed
 ```
 
-Policy (checks, refusal messages, registry) lives in `cmd/`; mechanism
-(subprocess calls) lives in `internal/lima/`. New Lima features = add a
-pass-through there, orchestrate in `cmd/`.
+- **Viper owns flags and config.** `spf13/viper` is the single mechanism for
+  CLI flags, `limatree.yaml`, and `LIMATREE_*` environment variables. Do not
+  hand-roll a config parser. The deleted `internal/config` is not coming back.
+- New commands bind their own flags into Viper (`viper.BindPFlag`) in their
+  `init()` and read values with `viper.Get*`. Keys are the flag names.
+- There is no `internal/` tree right now. Add packages only when a directed
+  command actually needs them.
 
 ## Explicit non-goals / deferred (decide, don't drift into)
 
 - **No live/memory fork** (resume running processes). Disk fork + normal boot,
   cloud-init re-run. (E2B/Modal do memory fork hosted; not local Lima.)
-- **No host-side folder.** Agents work *inside* the guest (`limatree shell`).
+- **No host-side folder.** Agents work *inside* the guest (via `limactl shell`).
   There is no Mac-hovering checkout to open in an editor — that's Clove's shape.
 - **Setup automation** (branch checkout, installs in clones) — deferred.
   Install step stays manual unless a config step says otherwise; a clone
@@ -114,17 +111,32 @@ pass-through there, orchestrate in `cmd/`.
 
 ## Conventions
 
-- Go + Cobra only; deps: `spf13/cobra`, `gopkg.in/yaml.v3`. Justify additions.
+- **Never add comments to any file unless the user explicitly asks for that
+  specific comment.** No doc comments, no section banners, no commented-out
+  code. This overrides default Go style (`gofmt` does not require comments).
+- **Names carry the intent, so comments are never needed to explain them.**
+  Prefer long, explicit names that say what is acted on, from where, and to
+  where — e.g. `readLimatreeConfigFileIntoViper`, `goldenVMInstanceName`,
+  `limatreeConfigFilePathFlagValue`. Forbidden: vague verbs that hide the
+  action (`resolveXXX`, `normalizeYYY`, `handle`, `process`, `manage`,
+  `get`, `do`) and vague nouns (`data`, `info`, `util`, `temp`, `manager`,
+  `helper`). If a reader needs a comment to know what a name means, rename it.
+- Go + Cobra + Viper; deps: `spf13/cobra`, `spf13/viper`. Justify additions.
+  Build with `mise run build` (see `mise.toml`).
 - Errors: short, actionable, name the next command to run. Refuse destructive
-  ops without an explicit flag (`--force`/`--yes`); never delete golden via `rm`.
+  ops without an explicit flag (`--force`/`--yes`).
 - `limactl` calls pass stdio through for interactive/long ops; use `--format json`
   + parse for status reads.
 - Instance names: `<sanitized-project>-golden`, `<project>-<sanitized-clone>`.
 - Config defaults: template `ubuntu`, `vmType: vz` (macOS default; Apple
   Virtualization.framework — not QEMU — unless user installs QEMU).
   Linux guest needs systemd/OpenRC + cloud-init + sudo preinstalled.
-- Verify before claiming done: `go build ./... && go vet ./...` and exercise
-  `limatree --help`, `limatree <cmd> --help`, `limatree completion bash`.
+  The `limatree.yaml` key schema is not finalized — Viper reads the file and
+  env vars; keys get defined as commands that consume them land.
+- Verify before claiming done: `mise run build && go vet ./...` and exercise
+  `./dist/limatree --help` and `./dist/limatree completion bash` (plus every
+  command that exists at the time). `mise run build` writes the binary to
+  `dist/limatree`; `dist/` is gitignored.
 
 ## Reference facts (checked against Lima 2.3.1 locally)
 

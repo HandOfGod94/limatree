@@ -1,4 +1,4 @@
-# limatree
+# Limatree
 
 Lima CoW copies of a git repo for true multi-agent parallelization.
 
@@ -12,7 +12,7 @@ database, no compose-project juggling.
 ```
 golden VM (stopped, immutable)
   ~/.lima/<project>-golden/disk
-        │ limatree new feat-login --branch feat/login
+        │ fork per agent/branch
         ├─ <project>-feat-login   disk: shared blocks until written · RAM: own
         └─ <project>-fix-tests    postgres :5432  ← its own, in every guest
 ```
@@ -22,79 +22,34 @@ Idle clones cost almost nothing; a clone grows only where it writes.
 
 ## Status
 
-Scaffold: Cobra CLI with the command skeleton wired to `limactl`
-(create/clone/list/shell/start/stop/rm), config + registry plumbing.
-Branch checkout / setup automation inside clones is **not automated yet** —
-see [AGENTS.md](AGENTS.md) for the full model, invariants, and roadmap.
+Scaffold only: a Go + Cobra root command with Viper wired for flags, config
+file, and environment. No subcommands yet — they land one at a time when
+directed. See [AGENTS.md](AGENTS.md) for the full model, invariants, and
+package rules.
 
 ## Prerequisites
 
 - [Lima](https://lima-vm.io/docs/installation/) (`limactl`) — on macOS the
   default driver is `vz` (Apple Virtualization.framework); QEMU is optional.
-- Go 1.27+ (see `mise.toml`, or just `go build`).
+- Go 1.27+ via [mise](https://mise.jdx.dev/) (see `mise.toml`).
 
-## Usage
+## Build and run
 
 ```sh
-go build -o limatree .          # or: go install .
-
-limatree init                   # write limatree.yaml + .limatree/ in this repo
-$EDITOR limatree.yaml          # set template, sizing, warm: steps
-limatree doctor                 # check limactl / platform / config
-
-limatree golden create          # boot the golden VM once
-limatree shell <project>-golden # warm it: install deps, clone repo onto the
-                                # instance disk, seed Postgres/Redis …
-limactl stop <project>-golden   # clean stop ⇒ consistent, immutable golden
-
-limatree new feat-login --branch feat/login   # CoW fork + start + register
-limatree list                                 # name · branch · status
-limatree shell feat-login                     # work inside the guest
-limatree stop feat-login
-limatree rm feat-login --force                # delete clone + unregister
+mise run build    # go build -o dist/limatree .
+./dist/limatree --help
+./dist/limatree completion bash
 ```
 
-### Commands
-
-| Command | What it does |
-|---|---|
-| `init [dir]` | Scaffold `limatree.yaml` (refuses to overwrite) |
-| `doctor` | limactl / platform / config checks |
-| `config` | Print effective `limatree.yaml` |
-| `golden create` | Create golden instance from `lima.template` |
-| `golden status` | Golden status (warns if it must be stopped before cloning) |
-| `golden rebuild --yes` | Delete + recreate golden (existing clones unaffected) |
-| `new <name> --branch <b>` | Fork stopped golden → clone (aliases: `clone`, `fork`, `create`) |
-| `list` (`ls`, `ps`) | Registered clones with branch + Lima status |
-| `shell <name> [cmd...]` | Shell / one-off command inside a clone |
-| `start` / `stop <name>` | Clone lifecycle |
-| `rm <name> --force` | Stop + delete clone, unregister (never deletes golden) |
-| `completion <shell>` | Cobra-generated shell completion |
-
-Global flags: `--config <path>`, `--project <dir>` (both default to searching
-upward from cwd for `limatree.yaml`).
-
-### Config (`limatree.yaml`)
-
-```yaml
-project: limatree
-repo:
-  guestPath: /home/agent/limatree   # inside the guest, ON the instance disk
-  defaultBranch: main
-lima:
-  template: ubuntu                  # ubuntu | alpine | debian | … (needs cloud-init)
-  vmType: vz                         # macOS default; qemu optional
-  cpus: 4
-  memory: 4GiB
-  disk: 100GiB
-warm:                                # run once while baking the golden
-  - sudo apt-get install -y postgresql redis-server
-setup: []                            # per-clone steps (planned, not automated yet)
-```
+Global flag: `--config <path>` — path to the limatree config file. Without
+it, Viper looks for `limatree.yaml` in the current directory and reads
+`LIMATREE_*` environment variables. The config key schema is defined as
+subcommands that consume keys land.
 
 > ⚠️ The repo and service data **must** live on the instance disk inside the
 > guest. Anything on a Lima host mount (your home dir) is the same Mac files
-> in every clone — shared, not forked. Clones are created with `--mount-none`.
+> in every clone — shared, not forked. Clones must be created with
+> `--mount-none`.
 
 ## How it differs from Clove / worktrees / Docker
 

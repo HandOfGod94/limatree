@@ -1,108 +1,72 @@
-// Package cmd wires the limatree CLI (Cobra).
-//
-// Command map (see AGENTS.md / README.md for the concepts):
-//
-//	root
-//	├── init        scaffold limatree.yaml in a project
-//	├── doctor      check limactl / prerequisites
-//	├── config      show effective config
-//	├── golden      bake & inspect the golden VM
-//	│   ├── create  start the golden instance from the config template
-//	│   ├── status  limactl status of the golden instance
-//	│   └── rebuild delete + recreate the golden (destructive)
-//	├── new         fork golden -> clone for a branch (alias: clone, fork)
-//	├── list        clones from the registry + limactl status
-//	├── shell       open a shell / run a command inside a clone
-//	├── start/stop  lifecycle for a clone
-//	└── rm          delete a clone (never the golden)
-//
-// `completion` is provided by Cobra automatically.
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
-
-	"github.com/handofgod94/limatree/internal/config"
-	"github.com/handofgod94/limatree/internal/registry"
+	"github.com/spf13/viper"
 )
 
-var (
-	flagConfig string // explicit --config path
-	flagDir    string // explicit project dir (default: find upward from cwd)
-)
+var configFilePathFlagValue string
 
-// rootCmd is the base command. RunE shows help when called bare.
-var rootCmd = &cobra.Command{
+var rootCommand = &cobra.Command{
 	Use:   "limatree",
 	Short: "Lima CoW copies of a git repo, for true parallel agent workspaces",
-	Long: `limatree forks a warmed, stopped Lima VM (the "golden" image) into one
-copy-on-write disk per agent/branch.
-
-The golden VM holds the repo, dependencies, and service data files (Postgres,
-Redis, ...) on its instance disk. Each clone boots its own VM on a clonefile
-copy of that disk, so every clone has private localhost services — same ports,
-no port offsets — while unchanged disk blocks stay shared on APFS.`,
+	RunE: func(executingCommand *cobra.Command, arguments []string) error {
+		return executingCommand.Help()
+	},
+	PersistentPreRunE: func(executingCommand *cobra.Command, arguments []string) error {
+		if executingCommandIsCobraGeneratedHelpOrCompletionCommand(executingCommand) {
+			return nil
+		}
+		return readLimatreeConfigFileIntoViper(executingCommand)
+	},
 }
 
-// Execute runs the root command.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
+	if err := rootCommand.Execute(); err != nil {
 		os.Exit(1)
 	}
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVar(&flagConfig, "config", "", "path to limatree.yaml (default: search upward from cwd)")
-	rootCmd.PersistentFlags().StringVar(&flagDir, "project", "", "project directory (default: search upward from cwd)")
-	rootCmd.CompletionOptions.DisableDefaultCmd = false // keep `limatree completion`
+	rootCommand.PersistentFlags().StringVar(&configFilePathFlagValue, "config", "", "path to the limatree config file")
 }
 
-// startDir is where config search begins.
-func startDir() string {
-	if flagDir != "" {
-		return flagDir
+func readLimatreeConfigFileIntoViper(executingCommand *cobra.Command) error {
+	viper.SetEnvPrefix("LIMATREE")
+	viper.AutomaticEnv()
+
+	if configFilePathFlagValue != "" {
+		viper.SetConfigFile(configFilePathFlagValue)
+	} else {
+		viper.SetConfigName("limatree")
+		viper.SetConfigType("yaml")
+		viper.AddConfigPath(".")
 	}
-	dir, _ := os.Getwd()
-	return dir
-}
 
-// loadProject finds + loads limatree.yaml and its project root.
-func loadProject() (cfg *config.Config, path, root string, err error) {
-	if flagConfig != "" {
-		cfg, err = config.Load(flagConfig)
-		if err != nil {
-			return nil, "", "", err
+	if err := viper.BindPFlag("config", executingCommand.Root().PersistentFlags().Lookup("config")); err != nil {
+		return fmt.Errorf("bind --config flag into Viper: %w", err)
+	}
+
+	if err := viper.ReadInConfig(); err != nil {
+		var configFileNotFoundError viper.ConfigFileNotFoundError
+		if errors.As(err, &configFileNotFoundError) {
+			return nil
 		}
-		dir := flagProjectDir(flagConfig)
-		return cfg, flagConfig, dir, nil
+		return fmt.Errorf("read limatree config file into Viper: %w", err)
 	}
-	path, root, err = config.Find(startDir())
-	if err != nil {
-		return nil, "", "", err
-	}
-	cfg, err = config.Load(path)
-	return cfg, path, root, err
+
+	return nil
 }
 
-func flagProjectDir(cfgPath string) string {
-	// Best-effort project root for an explicit --config: its directory.
-	// (Config dir == project root in the normal layout.)
-	for i := len(cfgPath) - 1; i >= 0; i-- {
-		if cfgPath[i] == '/' {
-			if i == 0 {
-				return "/"
-			}
-			return cfgPath[:i]
-		}
+func executingCommandIsCobraGeneratedHelpOrCompletionCommand(executingCommand *cobra.Command) bool {
+	executingCommandPath := executingCommand.CommandPath()
+	if executingCommandPath == "limatree help" {
+		return true
 	}
-	return "."
+	return strings.HasPrefix(executingCommandPath, "limatree completion")
 }
-
-func loadRegistry(root string) (*registry.Registry, error) {
-	return registry.Load(registry.Path(root))
-}
-
-func fail(format string, args ...any) error { return fmt.Errorf(format, args...) }
