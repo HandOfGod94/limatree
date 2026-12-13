@@ -60,11 +60,34 @@ func TestInitCommandWritesLimatreeConfigStarterLimaTemplateAndStateDirectory(t *
 	if err != nil {
 		t.Fatalf("starter lima.yaml was not written: %v", err)
 	}
-	if !strings.Contains(string(starterLimaTemplateContent), "template:_images/alpine-3.24") {
-		t.Errorf("starter lima.yaml does not reference the alpine-3.24 images template:\n%s", starterLimaTemplateContent)
+	if !strings.Contains(string(starterLimaTemplateContent), "- ./base.yaml") {
+		t.Errorf("starter lima.yaml does not base off the starter base.yaml:\n%s", starterLimaTemplateContent)
 	}
-	if !strings.Contains(string(starterLimaTemplateContent), "containerd:") {
-		t.Errorf("starter lima.yaml does not disable Lima's unsupported-on-Alpine containerd installer:\n%s", starterLimaTemplateContent)
+	if strings.Contains(string(starterLimaTemplateContent), "template:_images/alpine-3.24") {
+		t.Errorf("starter lima.yaml must not reference the alpine-3.24 images template directly, base.yaml owns it:\n%s", starterLimaTemplateContent)
+	}
+	if strings.Contains(string(starterLimaTemplateContent), "containerd:") {
+		t.Errorf("starter lima.yaml must not disable containerd, base.yaml owns it:\n%s", starterLimaTemplateContent)
+	}
+
+	starterBaseLimaTemplatePath := filepath.Join(targetDirectoryPath, "base.yaml")
+	starterBaseLimaTemplateContent, err := os.ReadFile(starterBaseLimaTemplatePath)
+	if err != nil {
+		t.Fatalf("starter base.yaml was not written: %v", err)
+	}
+	if !strings.Contains(string(starterBaseLimaTemplateContent), "template:_images/alpine-3.24") {
+		t.Errorf("starter base.yaml does not reference the alpine-3.24 images template:\n%s", starterBaseLimaTemplateContent)
+	}
+	if !strings.Contains(string(starterBaseLimaTemplateContent), "containerd:") {
+		t.Errorf("starter base.yaml does not disable Lima's unsupported-on-Alpine containerd installer:\n%s", starterBaseLimaTemplateContent)
+	}
+	for _, forbiddenStarterBaseLimaTemplateKey := range []string{"provision:", "cpus:", "memory:", "disk:", "mounts:"} {
+		if strings.Contains(string(starterBaseLimaTemplateContent), forbiddenStarterBaseLimaTemplateKey) {
+			t.Errorf("starter base.yaml must not contain %q:\n%s", forbiddenStarterBaseLimaTemplateKey, starterBaseLimaTemplateContent)
+		}
+	}
+	if strings.Contains(string(starterBaseLimaTemplateContent), "#") {
+		t.Errorf("starter base.yaml must not contain comments:\n%s", starterBaseLimaTemplateContent)
 	}
 	if !strings.Contains(string(starterLimaTemplateContent), "disk: 30GiB") {
 		t.Errorf("starter lima.yaml does not default to a 30GiB disk:\n%s", starterLimaTemplateContent)
@@ -72,8 +95,18 @@ func TestInitCommandWritesLimatreeConfigStarterLimaTemplateAndStateDirectory(t *
 	if strings.Contains(string(starterLimaTemplateContent), "mounts:") {
 		t.Errorf("starter lima.yaml must not mount host directories:\n%s", starterLimaTemplateContent)
 	}
-	if strings.Contains(string(starterLimaTemplateContent), "#") {
-		t.Errorf("starter lima.yaml must not contain comments:\n%s", starterLimaTemplateContent)
+	if !strings.Contains(string(starterLimaTemplateContent), "mode: system") || !strings.Contains(string(starterLimaTemplateContent), "apk add --no-cache git curl ca-certificates bash") {
+		t.Errorf("starter lima.yaml provision does not install git, curl, ca-certificates and bash as root:\n%s", starterLimaTemplateContent)
+	}
+	if !strings.Contains(string(starterLimaTemplateContent), "mode: user") || !strings.Contains(string(starterLimaTemplateContent), `[ -x "$HOME/.local/bin/mise" ] || curl -fsSL https://mise.run | sh`) {
+		t.Errorf("starter lima.yaml provision does not install mise guarded by an existence check:\n%s", starterLimaTemplateContent)
+	}
+	for _, starterLimaTemplateLine := range strings.Split(string(starterLimaTemplateContent), "\n") {
+		trimmedStarterLimaTemplateLine := strings.TrimSpace(starterLimaTemplateLine)
+		if strings.HasPrefix(trimmedStarterLimaTemplateLine, "#") && !strings.HasPrefix(trimmedStarterLimaTemplateLine, "#!") {
+			t.Errorf("starter lima.yaml must not contain comments:\n%s", starterLimaTemplateContent)
+			break
+		}
 	}
 
 	stateDirectoryInfo, err := os.Stat(filepath.Join(targetDirectoryPath, ".limatree"))

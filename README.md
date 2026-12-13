@@ -10,8 +10,11 @@ are shared with the snapshot until it writes, with its own
 Postgres/Redis/app on the *same* localhost ports. No port offsets, no shared
 database, no compose-project juggling.
 
-Limatree knows nothing about git: a workspace may hold many repos on any
-branches. Checking those out is work done *inside* the workspace.
+Limatree knows nothing about git inside a workspace: a workspace may hold
+many repos on any branches, and checking those out there is work done
+*inside* it. The one exception is `setup`, which bakes the host repos listed
+under `repos:` in `limatree.yaml` into the base (under `workdir:`, default
+`~/workspace`) so every workspace inherits them.
 
 ```
 base VM (working instance, stopped before snapshotting)
@@ -36,8 +39,8 @@ invariants, and package rules.
 
 ## Commands (TODO)
 
-- [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template + `.limatree/` state dir
-- [ ] `limatree setup` — create the base instance, run `warm:` steps, stop it cleanly
+- [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template (`lima.yaml` composing `base.yaml`) + `.limatree/` state dir
+- [ ] `limatree setup` — create the base instance, bake in each `repos:` entry (bundle → checkout under `workdir:` → run its multiline `setup:`), stop it cleanly
 - [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot
 - [ ] `limatree snapshot list` — list snapshots
 - [ ] `limatree snapshot delete <tag>` — delete a snapshot

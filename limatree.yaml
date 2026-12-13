@@ -1,2 +1,9 @@
 project: limatree
 lima-config: lima.yaml
+workdir: ~/workspace
+repos:
+  - source: .
+    destination: limatree
+    ref: HEAD
+    setup: |
+      mise install

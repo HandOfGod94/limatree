@@ -7,7 +7,7 @@ import (
 	"text/template"
 )
 
-//go:embed limatree.yaml.tmpl lima.yaml.tmpl
+//go:embed limatree.yaml.tmpl lima.yaml.tmpl base.yaml.tmpl
 var embeddedTemplateFiles embed.FS
 
 type limatreeConfigFileTemplateData struct {
@@ -20,6 +20,10 @@ func RenderLimatreeConfigFileContent(projectName string) (string, error) {
 
 func RenderStarterLimaTemplateFileContent() (string, error) {
 	return executeEmbeddedTemplateFileIntoString("lima.yaml.tmpl", nil)
+}
+
+func RenderStarterBaseLimaTemplateFileContent() (string, error) {
+	return executeEmbeddedTemplateFileIntoString("base.yaml.tmpl", nil)
 }
 
 func executeEmbeddedTemplateFileIntoString(templateFileName string, templateData any) (string, error) {
