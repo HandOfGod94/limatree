@@ -1,0 +1,4 @@
+.limatree/
+limatree
+*.test
+coverage.out
