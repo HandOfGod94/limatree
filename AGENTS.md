@@ -120,7 +120,7 @@ name per command (per the DDD rule below).
 |---|---|---|
 | `limatree` (root) | prints help; loads config into Viper on subcommand runs | ✅ |
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
-| `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template + `.limatree/` state dir; refuse overwrite | 🚧 TODO |
+| `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template + `.limatree/` state dir; refuse overwrite | ✅ |
 | `limatree setup` | Create the base from `lima-config:`, start it (template `provision:` runs), wait ready, stop it cleanly | 🚧 TODO |
 | `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | 🚧 TODO |
 | `limatree snapshot list` | List snapshots | 🚧 TODO |
@@ -138,6 +138,9 @@ name per command (per the DDD rule below).
 ```
 main.go                 → cmd.Execute()
 cmd/root.go             root command + Viper wiring only, until a command is directed
+cmd/<command>.go        one file per directed command
+tmpl/                   embedded Go templates for files commands scaffold
+                        (rendered via tmpl.Render<...>Content, never hardcoded strings)
 ```
 
 - **Viper owns flags and config.** `spf13/viper` is the single mechanism for
@@ -199,8 +202,9 @@ cmd/root.go             root command + Viper wiring only, until a command is dir
   ops without an explicit flag (`--force`/`--yes`).
 - `limactl` calls pass stdio through for interactive/long ops; use `--format json`
   + parse for status reads.
-- Instance names: `<sanitized-project>-base`, `<project>-snapshot-<tag>`,
-  `<project>-<workspace>`.
+- Instance names: `<project-name-slug>-base`, `<project-name-slug>-snapshot-<tag>`,
+  `<project-name-slug>-<workspace>`. The project name in `limatree.yaml` is a
+  slug (`slugifyDirectoryBaseNameIntoProjectName` in `cmd/init.go`).
 - Config: `limatree.yaml` holds exactly `project` and `lima-config:` (a Lima
   locator passed verbatim to `limactl create`). Image, `vmType` (`vz` on macOS
   by default; Apple Virtualization.framework — not QEMU — unless user installs

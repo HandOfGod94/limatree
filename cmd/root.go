@@ -14,12 +14,12 @@ var configFilePathFlagValue string
 
 var rootCommand = &cobra.Command{
 	Use:   "limatree",
-	Short: "Lima CoW copies of a git repo, for true parallel agent workspaces",
+	Short: "Lima CoW forks of a warmed machine, for true parallel agent workspaces",
 	RunE: func(executingCommand *cobra.Command, arguments []string) error {
 		return executingCommand.Help()
 	},
 	PersistentPreRunE: func(executingCommand *cobra.Command, arguments []string) error {
-		if executingCommandIsCobraGeneratedHelpOrCompletionCommand(executingCommand) {
+		if executingCommandDoesNotReadLimatreeConfigFile(executingCommand) {
 			return nil
 		}
 		return readLimatreeConfigFileIntoViper(executingCommand)
@@ -63,9 +63,9 @@ func readLimatreeConfigFileIntoViper(executingCommand *cobra.Command) error {
 	return nil
 }
 
-func executingCommandIsCobraGeneratedHelpOrCompletionCommand(executingCommand *cobra.Command) bool {
+func executingCommandDoesNotReadLimatreeConfigFile(executingCommand *cobra.Command) bool {
 	executingCommandPath := executingCommand.CommandPath()
-	if executingCommandPath == "limatree help" {
+	if executingCommandPath == "limatree help" || executingCommandPath == "limatree init" {
 		return true
 	}
 	return strings.HasPrefix(executingCommandPath, "limatree completion")

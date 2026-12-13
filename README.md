@@ -36,7 +36,7 @@ invariants, and package rules.
 
 ## Commands (TODO)
 
-- [ ] `limatree init [dir]` — scaffold `limatree.yaml` + `.limatree/` state dir
+- [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template + `.limatree/` state dir
 - [ ] `limatree setup` — create the base instance, run `warm:` steps, stop it cleanly
 - [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot
 - [ ] `limatree snapshot list` — list snapshots
