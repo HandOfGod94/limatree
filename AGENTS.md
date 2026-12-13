@@ -160,7 +160,7 @@ name per command (per the DDD rule below).
 | `limatree rm <workspace> --force` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names and unregistered workspaces; --force required | ✅ |
 | `limatree ls` | List workspaces: name, source instance, Lima status, created | ✅ |
 | `limatree start <workspace>` | Start a stopped workspace | ✅ |
-| `limatree stop <workspace>` | Clean shutdown of a workspace | 🚧 TODO |
+| `limatree stop <workspace>` | Clean shutdown of a workspace | ✅ |
 | `limatree shell <workspace>` | Interactive shell inside a workspace | 🚧 TODO |
 
 ## Package layout (keep it this shape)

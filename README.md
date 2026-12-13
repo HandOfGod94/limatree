@@ -48,7 +48,7 @@ invariants, and package rules.
 - [x] `limatree rm <workspace> --force` — stop (if running) and delete a workspace + registry entry
 - [x] `limatree ls` — list workspaces with source instance and status
 - [x] `limatree start <workspace>` — start a stopped workspace
-- [ ] `limatree stop <workspace>` — cleanly shut down a workspace
+- [x] `limatree stop <workspace>` — cleanly shut down a workspace
 - [ ] `limatree shell <workspace>` — interactive shell inside a workspace
 
 ## Prerequisites
