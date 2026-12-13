@@ -109,6 +109,24 @@ cmd/root.go             root command + Viper wiring only, until a command is dir
 - **Prune/GC of stale clones**, disk-usage reporting (`du` per clone), port
   publishing from guests to host — deferred, likely future subcommands.
 
+## Development rules (hard)
+
+1. **TDD — test-driven development, always.** Write the failing test first,
+   run it and watch it fail for the expected reason, then write the minimum
+   implementation to pass, then refactor with the test green. No production
+   code lands without a test that failed before it existed. Tests exercise
+   behaviour through the public surface (CLI commands/flags, config keys,
+   exported domain types), never implementation details.
+2. **DDD — domain-driven design, one ubiquitous language.** The codebase
+   speaks the domain language of `Concepts & vocabulary` above, word for
+   word, everywhere: docs, config keys, CLI commands and flags, exported Go
+   identifiers, tests, and error messages must use the same wording for the
+   same concept. One concept, one canonical term — never introduce a synonym
+   (`fork`/`copy`/`duplicate` for one concept) in code or API. A new domain
+   term is added to `Concepts & vocabulary` first, then used identically in
+   code and public API; renaming a term renames it everywhere in the same
+   change.
+
 ## Conventions
 
 - **Never add comments to any file unless the user explicitly asks for that
