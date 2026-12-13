@@ -31,7 +31,8 @@ it — repos, services, agents — is workload, not limatree's concern.
 - **Not Clove.** Clove CoWs a repo *folder* on the host and hands you ids/ports
   to wire services yourself. limatree CoWs a whole *machine disk* instead.
   Do not extend `.clove.toml`-style config; our config is `limatree.yaml`, whose
-  job is the base recipe + VM sizing. The copy itself is Lima's.
+  whole job is the project name plus a `lima-config:` reference to a Lima
+  template. The copy itself is Lima's.
 - **No git in limatree.** Limatree knows base, snapshot, and workspace only —
   never repos or branches. A workspace may contain many repos on any branches;
   checking them out is workload the user/agent does *inside* the workspace.
@@ -57,8 +58,8 @@ it — repos, services, agents — is workload, not limatree's concern.
 4. **Cloud-init/provision re-runs on every boot of every workspace.** Lima provision
    scripts (`boot`/`system`/`user`/`data`) run via `scripts_per_boot`. They must
    be *idempotent*; `data` overwrites by default (`overwrite: false` to preserve).
-   Warm steps that install packages must notice work already done, or they will
-   re-write blocks and silently unshare the disk on each boot.
+   Provision scripts that install packages must notice work already done, or
+   they will re-write blocks and silently unshare the disk on each boot.
 5. **Writes never flow back.** A workspace's writes (migrations, package installs,
    logs, Redis rewrite) privatize blocks in that workspace only. Rewriting a whole
    file (editor tmp+rename, package-manager rewrite, Redis dump rewrite)
@@ -70,12 +71,27 @@ it — repos, services, agents — is workload, not limatree's concern.
 7. **Limatree stays below git.** No repo/branch concepts in `limatree.yaml`, the
    registry, command or flag names, or error messages. If a feature needs to
    know what is checked out inside a workspace, it does not belong in limatree.
+8. **Thin wrapper: Lima does mechanisms, limatree does project workflow.** Lima
+   already owns template format/editing/validation, provisioning/cloud-init,
+   VM lifecycle, global list/delete, and the disk CoW — never reimplement any
+   of it. Limatree adds only what Lima's flat global namespace lacks: project
+   naming/scoping (`<project>-base`, `<project>-snapshot-<tag>`,
+   `<project>-<workspace>`), provenance (which snapshot each workspace forked
+   from), guarded sequences (`setup` = create → start → wait ready → stop;
+   snapshot requires a stopped base), and `init` scaffolding. Passthrough
+   commands (`start`/`stop`/`shell`/`exec`/`rm`/`ls`) only resolve short names,
+   apply safety refusals, and call `limactl`. If a command cannot point at
+   naming, provenance, a guarded sequence, or scaffolding, it should not exist
+   — use `limactl` directly. There is no `build:`/`warm:` step list in
+   limatree's config: Lima has no build-once phase, and install/seed work is
+   `provision:` in the Lima template, run per boot with guards.
 
 ## Concepts & vocabulary
 
 - **Base** — the single working Lima instance per project (`<project>-base`),
-  created and warmed by `setup`, stopped before snapshotting. Never serves
-  agents. (The word is `base`, never the old name for this thing.)
+  created by `setup` from the Lima template (first boot runs its `provision:`
+  scripts), stopped before snapshotting. Never serves agents. (The word is
+  `base`, never the old name for this thing.)
 - **Snapshot** — a named, frozen CoW copy of the stopped base disk
   (`<project>-snapshot-<tag>`), itself a stopped Lima instance that is never
   booted. The source workspaces fork from. This is *not* Lima's
@@ -85,11 +101,14 @@ it — repos, services, agents — is workload, not limatree's concern.
   cloned from a snapshot: the Docker-container analogue. Own kernel, own RAM,
   own `localhost` services, its own disk blocks once written. May contain many
   repos; limatree records only `workspace name → source snapshot`.
-- **Warm steps** (`warm:` in `limatree.yaml`) — arbitrary shell run once in the
-  base by `setup` (clone repos, install deps, seed service data). Limatree does
-  not interpret them.
+- **Lima template** (referenced by `lima-config:` in `limatree.yaml`) — a Lima
+  YAML file (or any locator `limactl create` accepts) holding Lima's own schema:
+  images, sizing, mounts, and per-boot `provision:` scripts that install deps
+  and seed service data. Limatree passes the reference verbatim and never
+  parses, duplicates, or edits its keys; `init` only scaffolds a starter file.
+  Rendered size/image defaults live here, nowhere in limatree's config.
 - **Guest path** — a location *inside* the guest, on the instance disk (chosen
-  by warm steps / the user, never by limatree config semantics).
+  by the template's provision scripts / the user, never by limatree semantics).
 
 ## CLI map (Cobra, `cmd/`)
 
@@ -101,8 +120,8 @@ name per command (per the DDD rule below).
 |---|---|---|
 | `limatree` (root) | prints help; loads config into Viper on subcommand runs | ✅ |
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
-| `limatree init [dir]` | Scaffold `limatree.yaml` + `.limatree/` state dir; refuse overwrite | 🚧 TODO |
-| `limatree setup` | Create the base instance, run `warm:` steps, stop it cleanly | 🚧 TODO |
+| `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template + `.limatree/` state dir; refuse overwrite | 🚧 TODO |
+| `limatree setup` | Create the base from `lima-config:`, start it (template `provision:` runs), wait ready, stop it cleanly | 🚧 TODO |
 | `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | 🚧 TODO |
 | `limatree snapshot list` | List snapshots | 🚧 TODO |
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | 🚧 TODO |
@@ -135,10 +154,11 @@ cmd/root.go             root command + Viper wiring only, until a command is dir
   cloud-init re-run. (E2B/Modal do memory fork hosted; not local Lima.)
 - **No host-side folder.** Agents work *inside* the guest (via `limactl shell`).
   There is no Mac-hovering checkout to open in an editor — that's Clove's shape.
-- **Per-workspace setup automation** — deferred. Install/checkout steps inside a
-  workspace stay manual (via `shell`/`exec`) unless a future config step says
-  otherwise; a workspace already inherits the base's installed deps via the
-  disk fork.
+- **Per-workspace setup automation** — deferred, and limatree carries no
+  install/checkout step list of its own: install/seed work is `provision:` in
+  the Lima template; anything else inside a workspace stays manual (via
+  `shell`/`exec`). A workspace already inherits the base's installed deps via
+  the disk fork.
 - **Prune/GC of stale workspaces**, disk-usage reporting (`du` per workspace),
   port publishing from guests to host — deferred, likely future subcommands.
 
@@ -181,11 +201,12 @@ cmd/root.go             root command + Viper wiring only, until a command is dir
   + parse for status reads.
 - Instance names: `<sanitized-project>-base`, `<project>-snapshot-<tag>`,
   `<project>-<workspace>`.
-- Config defaults: template `ubuntu`, `vmType: vz` (macOS default; Apple
-  Virtualization.framework — not QEMU — unless user installs QEMU).
-  Linux guest needs systemd/OpenRC + cloud-init + sudo preinstalled.
-  The `limatree.yaml` key schema is not finalized — Viper reads the file and
-  env vars; keys get defined as commands that consume them land.
+- Config: `limatree.yaml` holds exactly `project` and `lima-config:` (a Lima
+  locator passed verbatim to `limactl create`). Image, `vmType` (`vz` on macOS
+  by default; Apple Virtualization.framework — not QEMU — unless user installs
+  QEMU), CPUs, memory, disk, and mounts live in the Lima template, never
+  duplicated here. Linux guest needs systemd/OpenRC + cloud-init + sudo
+  preinstalled.
 - Verify before claiming done: `mise run build && go vet ./...` and exercise
   `./dist/limatree --help` and `./dist/limatree completion bash` (plus every
   command that exists at the time). `mise run build` writes the binary to
@@ -200,5 +221,10 @@ cmd/root.go             root command + Viper wiring only, until a command is dir
   points inside one instance; *not* limatree's snapshot concept.
 - `limactl list --format json` fields include `name,status,vmType,arch,cpus,memory,disk`.
 - Lima provision modes: `boot` (pre-network, /bin/sh) → built-in → `dependency` →
-  `data`/`yq` → `system` (root) → `user`; plus `probes` readiness. All per-boot.
+  `data`/`yq` → `system` (root) → `user`; plus `probes` readiness. All per-boot
+  (processed per boot by cloud-init stages; `system`/`user` via
+  `scripts_per_boot`). Lima has no build-once key — install-once behaviour is a
+  guarded provision script or external orchestration.
+- `limactl template copy|validate|yq` handle template files; limatree never
+  parses or edits Lima templates beyond scaffolding a starter file in `init`.
 - Templates live in `/opt/homebrew/share/lima/templates` on this machine.
