@@ -152,7 +152,7 @@ func TestSetupCommandRefusesWhenBaseInstanceAlreadyExists(t *testing.T) {
 	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\n")
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	limactlListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
-	writeFileForSetupTest(t, limactlListJSONFilePath, "[{\"name\":\"myapp-base\",\"status\":\"Stopped\"}]\n")
+	writeFileForSetupTest(t, limactlListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
 	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limactlListJSONFilePath)
 
 	var stdoutBuffer bytes.Buffer

@@ -106,13 +106,15 @@ it — repos, services, agents — is workload, not limatree's concern.
   `base`, never the old name for this thing.)
 - **Snapshot** — a named, frozen CoW copy of the stopped base disk
   (`<project>-snapshot-<tag>`), itself a stopped Lima instance that is never
-  booted. The source workspaces fork from. This is *not* Lima's
+  booted. The source workspaces fork from. **Deferred**: until snapshots
+  land, `add` forks workspaces directly from the stopped base. This is *not* Lima's
   `limactl snapshot` (in-place restore points inside one instance); limatree
   does not expose that command.
 - **Workspace** — a per-agent forked Lima instance (`<project>-<workspace>`)
-  cloned from a snapshot: the Docker-container analogue. Own kernel, own RAM,
+  cloned from the base (or a snapshot, once deferred snapshots land): the Docker-container analogue. Own kernel, own RAM,
   own `localhost` services, its own disk blocks once written. May contain many
-  repos; limatree records only `workspace name → source snapshot`.
+  repos; limatree records only `workspace name → source instance` (the base
+  until snapshots land).
 - **Workdir** — the guest directory repos live under (`workdir:` in
   `limatree.yaml`, default `~/workspace`; `~` expands inside the guest). Each
   repo's `destination:` is relative to it, landing at `<workdir>/<destination>`
@@ -151,12 +153,12 @@ name per command (per the DDD rule below).
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
 | `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template (`lima.yaml` + `base.yaml`) + `.limatree/` state dir; refuse overwrite | ✅ |
 | `limatree setup` | Set up the base: create it from `lima-config:` (the Lima template — `lima.yaml` composing `base.yaml`), start it (template `provision:` runs), wait ready, bake each `repos:` entry in (bundle → clone/checkout under `workdir:` → run its `setup:`), stop it cleanly; refuse if the base already exists | ✅ |
-| `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | 🚧 TODO |
-| `limatree snapshot list` | List snapshots | 🚧 TODO |
-| `limatree snapshot delete <tag>` | Delete a snapshot instance | 🚧 TODO |
-| `limatree add <workspace> [--from <tag>] [--no-start]` | Fork a workspace from a snapshot and record its source; start by default | 🚧 TODO |
+| `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | ⏸ deferred (add forks from base until needed) |
+| `limatree snapshot list` | List snapshots | ⏸ deferred |
+| `limatree snapshot delete <tag>` | Delete a snapshot instance | ⏸ deferred |
+| `limatree add <workspace> [--no-start]` | Fork a workspace from the stopped base (snapshot deferred) and record its source in the registry; start by default | ✅ |
 | `limatree rm <workspace> [--force]` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names | 🚧 TODO |
-| `limatree ls` | List workspaces: name, source snapshot, Lima status, created | 🚧 TODO |
+| `limatree ls` | List workspaces: name, source instance, Lima status, created | 🚧 TODO |
 | `limatree start <workspace>` | Start a stopped workspace | 🚧 TODO |
 | `limatree stop <workspace>` | Clean shutdown of a workspace | 🚧 TODO |
 | `limatree shell <workspace>` | Interactive shell inside a workspace | 🚧 TODO |
@@ -191,6 +193,12 @@ tmpl/                   embedded Go templates for files commands scaffold
   work is `provision:` in the Lima template. Anything else inside a workspace
   stays manual (via `shell`/`exec`) — a workspace already inherits the base's
   installed deps via the disk fork. `add` never re-runs the repo `setup:` script.
+- **Merging `base.yaml` with `lima.yaml`/`limatree.yaml`** — undecided TODO,
+  figure out later, do not decide yet. `init` currently scaffolds three files
+  (`limatree.yaml`, `lima.yaml` composing `base.yaml`, `base.yaml`); investigate
+  whether `base.yaml` can fold into the Lima template (or the file count can
+  drop another way) without complicating the config split before committing
+  to it.
 - **Prune/GC of stale workspaces**, disk-usage reporting (`du` per workspace),
   port publishing from guests to host — deferred, likely future subcommands.
 

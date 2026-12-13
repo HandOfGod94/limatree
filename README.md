@@ -41,12 +41,12 @@ invariants, and package rules.
 
 - [x] `limatree init [dir]` — scaffold `limatree.yaml` + starter Lima template (`lima.yaml` composing `base.yaml`) + `.limatree/` state dir
 - [x] `limatree setup` — set up the base instance from `lima-config:` (`lima.yaml` composing `base.yaml`), bake in each `repos:` entry (bundle → checkout under `workdir:` → run its multiline `setup:`), stop it cleanly
-- [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot
+- [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot (deferred; `add` forks from base for now)
 - [ ] `limatree snapshot list` — list snapshots
 - [ ] `limatree snapshot delete <tag>` — delete a snapshot
-- [ ] `limatree add <workspace> [--from <tag>] [--no-start]` — fork a workspace from a snapshot
+- [x] `limatree add <workspace> [--no-start]` — fork a workspace from the stopped base instance
 - [ ] `limatree rm <workspace> [--force]` — stop and delete a workspace
-- [ ] `limatree ls` — list workspaces with source snapshot and status
+- [ ] `limatree ls` — list workspaces with source instance and status
 - [ ] `limatree start <workspace>` — start a stopped workspace
 - [ ] `limatree stop <workspace>` — cleanly shut down a workspace
 - [ ] `limatree shell <workspace>` — interactive shell inside a workspace

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -265,23 +264,29 @@ func baseVMInstanceNameFromProjectName(projectName string) string {
 }
 
 func limaInstanceExistsByName(instanceName string) (bool, error) {
+	_, instanceFound, err := limaInstanceSummaryByName(instanceName)
+	return instanceFound, err
+}
+
+func limaInstanceSummaryByName(instanceName string) (limaInstanceSummaryFromListJSON, bool, error) {
 	listOutput, err := exec.Command("limactl", "list", "--format", "json").Output()
 	if err != nil {
-		return false, fmt.Errorf("list Lima instances to check for %s: run limactl list again: %w", instanceName, err)
+		return limaInstanceSummaryFromListJSON{}, false, fmt.Errorf("list Lima instances to check for %s: run limactl list again: %w", instanceName, err)
 	}
-	if len(bytes.TrimSpace(listOutput)) == 0 {
-		return false, nil
-	}
-	var limaInstancesFromListJSON []limaInstanceSummaryFromListJSON
-	if err := json.Unmarshal(listOutput, &limaInstancesFromListJSON); err != nil {
-		return false, fmt.Errorf("parse limactl list output while checking for %s: %w", instanceName, err)
-	}
-	for _, limaInstance := range limaInstancesFromListJSON {
-		if limaInstance.Name == instanceName {
-			return true, nil
+	for _, limaInstanceJSONLine := range strings.Split(string(listOutput), "\n") {
+		trimmedLimaInstanceJSONLine := strings.TrimSpace(limaInstanceJSONLine)
+		if trimmedLimaInstanceJSONLine == "" {
+			continue
+		}
+		var limaInstanceFromListJSON limaInstanceSummaryFromListJSON
+		if err := json.Unmarshal([]byte(trimmedLimaInstanceJSONLine), &limaInstanceFromListJSON); err != nil {
+			return limaInstanceSummaryFromListJSON{}, false, fmt.Errorf("parse limactl list output while checking for %s: %w", instanceName, err)
+		}
+		if limaInstanceFromListJSON.Name == instanceName {
+			return limaInstanceFromListJSON, true, nil
 		}
 	}
-	return false, nil
+	return limaInstanceSummaryFromListJSON{}, false, nil
 }
 
 func limaConfigArgumentForLimactlCreate(limaConfigReference string, limatreeConfigDirectoryPath string) string {
