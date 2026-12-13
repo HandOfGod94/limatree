@@ -90,7 +90,7 @@ it — repos, services, agents — is workload, not limatree's concern.
    wait ready, for each `repos:` entry bundle the host `source:` at `ref:`,
    copy the bundle in, clone/check out at `workdir:`/`destination:`, run
    `setup:` once in the guest → stop; snapshot requires a stopped base), and
-   `init` scaffolding. Passthrough commands (`start`/`stop`/`shell`/`exec`/`rm`/`ls`) only resolve short names,
+   `init` scaffolding. Passthrough commands (`start`/`stop`/`shell`/`rm`/`ls`) only resolve short names,
    apply safety refusals, and call `limactl`. If a command cannot point at
    naming, provenance, a guarded sequence, or scaffolding, it should not exist
    — use `limactl` directly. There is no project-level `build:`/`warm:` step
@@ -157,12 +157,11 @@ name per command (per the DDD rule below).
 | `limatree snapshot list` | List snapshots | ⏸ deferred |
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | ⏸ deferred |
 | `limatree add <workspace> [--no-start]` | Fork a workspace from the stopped base (snapshot deferred) and record its source in the registry; start by default | ✅ |
-| `limatree rm <workspace> [--force]` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names | 🚧 TODO |
+| `limatree rm <workspace> --force` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names and unregistered workspaces; --force required | ✅ |
 | `limatree ls` | List workspaces: name, source instance, Lima status, created | 🚧 TODO |
 | `limatree start <workspace>` | Start a stopped workspace | 🚧 TODO |
 | `limatree stop <workspace>` | Clean shutdown of a workspace | 🚧 TODO |
 | `limatree shell <workspace>` | Interactive shell inside a workspace | 🚧 TODO |
-| `limatree exec <workspace> <command...>` | Run one command inside a workspace without an interactive shell; pass through stdio and exit code | 🚧 TODO |
 
 ## Package layout (keep it this shape)
 
@@ -191,7 +190,7 @@ tmpl/                   embedded Go templates for files commands scaffold
 - **Per-workspace setup automation** — deferred. Repos are baked into the base
   at `setup` time (per-repo `setup:` script included); per-boot install/seed
   work is `provision:` in the Lima template. Anything else inside a workspace
-  stays manual (via `shell`/`exec`) — a workspace already inherits the base's
+  stays manual (via `shell`, which also runs commands natively) — a workspace already inherits the base's
   installed deps via the disk fork. `add` never re-runs the repo `setup:` script.
 - **Merging `base.yaml` with `lima.yaml`/`limatree.yaml`** — undecided TODO,
   figure out later, do not decide yet. `init` currently scaffolds three files
@@ -261,7 +260,7 @@ tmpl/                   embedded Go templates for files commands scaffold
 
 - `limactl clone OLD NEW --mount-none --start -y` — refuses a running source.
 - `limactl shell [--start] INSTANCE [COMMAND...]` — with a command it runs the
-  command non-interactively (the mechanism behind `limatree exec`).
+  command non-interactively (so `limatree shell` covers exec; no separate exec command).
 - `limactl snapshot create|apply|delete|list INSTANCE` — in-place restore
   points inside one instance; *not* limatree's snapshot concept.
 - `limactl list --format json` fields include `name,status,vmType,arch,cpus,memory,disk`.
