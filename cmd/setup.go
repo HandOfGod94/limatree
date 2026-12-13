@@ -30,7 +30,8 @@ type repoEntryForSetup struct {
 	sourceHostPath      string
 	destinationInGuest  string
 	ref                 string
-	setupScriptInGuest  string
+	bakeScriptInGuest   string
+	warmScriptInGuest   string
 	absoluteSourcePath  string
 	bundleFilePath      string
 	bundleBaseName      string
@@ -105,13 +106,17 @@ func setupBaseInstanceForProject(executingCommand *cobra.Command) error {
 		return fmt.Errorf("start base instance %s: %w", baseInstanceName, err)
 	}
 
+	topLevelBakeScriptFromConfig := viper.GetString("bake")
+	if strings.TrimSpace(topLevelBakeScriptFromConfig) != "" {
+		fmt.Fprintf(outputWriter, "baking base instance %s (top-level bake)\n", baseInstanceName)
+		if err := runTopLevelBakeScriptInBaseInstance(executingCommand, baseInstanceName, topLevelBakeScriptFromConfig); err != nil {
+			return stopBaseInstanceAfterBakeFailure(executingCommand, baseInstanceName, err)
+		}
+	}
+
 	for _, repoEntryForSetup := range repoEntriesForSetup {
 		if err := bakeRepoEntryIntoBaseInstance(executingCommand, baseInstanceName, repoEntryForSetup, guestWorkdirExpression); err != nil {
-			stopError := runLimactlCommandWithStdioPassthrough(executingCommand, "stop", baseInstanceName)
-			if stopError != nil {
-				return fmt.Errorf("%w (also failed to stop base instance %s after bake failure: %v)", err, baseInstanceName, stopError)
-			}
-			return fmt.Errorf("%w (base instance %s was stopped after the bake failure)", err, baseInstanceName)
+			return stopBaseInstanceAfterBakeFailure(executingCommand, baseInstanceName, err)
 		}
 		fmt.Fprintf(outputWriter, "baked repo %s at %s/%s (ref %s)\n", repoEntryForSetup.destinationInGuest, workdirFromConfig, repoEntryForSetup.destinationInGuest, repoEntryForSetup.ref)
 	}
@@ -186,7 +191,8 @@ func repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath string) ([
 			sourceHostPath:     strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "source")),
 			destinationInGuest: strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "destination")),
 			ref:                strings.TrimSpace(stringValueFromRepoEntryMap(repoEntryMap, "ref")),
-			setupScriptInGuest: stringValueFromRepoEntryMap(repoEntryMap, "setup"),
+			bakeScriptInGuest:  stringValueFromRepoEntryMap(repoEntryMap, "bake"),
+			warmScriptInGuest:  stringValueFromRepoEntryMap(repoEntryMap, "warm"),
 		}
 		if entryForSetup.sourceHostPath == "" {
 			return nil, fmt.Errorf("a repos entry in limatree.yaml has no source: set source, then run limatree setup again")
@@ -369,13 +375,40 @@ func guestCloneScriptForRepoEntry(repoEntryForSetup repoEntryForSetup, guestWork
 	guestCloneScriptBuilder.WriteString(fmt.Sprintf("mkdir -p \"%s\"\n", guestWorkdirExpression))
 	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git clone \"%s\" \"%s\"\n", repoEntryForSetup.guestBundleFilePath, guestDestinationPath))
 	guestCloneScriptBuilder.WriteString(fmt.Sprintf("git -C \"%s\" checkout \"%s\"\n", guestDestinationPath, repoEntryForSetup.ref))
-	if strings.TrimSpace(repoEntryForSetup.setupScriptInGuest) != "" {
-		setupScriptInGuest := strings.TrimSuffix(repoEntryForSetup.setupScriptInGuest, "\n")
+	if strings.TrimSpace(repoEntryForSetup.bakeScriptInGuest) != "" {
+		bakeScriptInGuest := strings.TrimSuffix(repoEntryForSetup.bakeScriptInGuest, "\n")
 		guestCloneScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
-		guestCloneScriptBuilder.WriteString(fmt.Sprintf("(\ncd \"%s\"\n%s\n)\n", guestDestinationPath, setupScriptInGuest))
+		guestCloneScriptBuilder.WriteString(fmt.Sprintf("(\ncd \"%s\"\n%s\n)\n", guestDestinationPath, bakeScriptInGuest))
 	}
 	guestCloneScriptBuilder.WriteString(fmt.Sprintf("rm -f \"%s\"\n", repoEntryForSetup.guestBundleFilePath))
 	return guestCloneScriptBuilder.String()
+}
+
+func runTopLevelBakeScriptInBaseInstance(executingCommand *cobra.Command, baseInstanceName string, topLevelBakeScript string) error {
+	guestBakeScript := guestShellScriptRunningBakeScriptInGuestHomeDirectory(topLevelBakeScript)
+	if err := runLimactlCommandWithStdioPassthrough(executingCommand, "shell", baseInstanceName, "sh", "-c", guestBakeScript); err != nil {
+		return fmt.Errorf("run top-level bake inside base instance %s: %w", baseInstanceName, err)
+	}
+	return nil
+}
+
+func guestShellScriptRunningBakeScriptInGuestHomeDirectory(bakeScript string) string {
+	trimmedBakeScript := strings.TrimSuffix(bakeScript, "\n")
+	var guestBakeScriptBuilder strings.Builder
+	guestBakeScriptBuilder.WriteString("set -eu\n")
+	guestBakeScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
+	guestBakeScriptBuilder.WriteString("(\ncd \"$HOME\"\n")
+	guestBakeScriptBuilder.WriteString(trimmedBakeScript)
+	guestBakeScriptBuilder.WriteString("\n)\n")
+	return guestBakeScriptBuilder.String()
+}
+
+func stopBaseInstanceAfterBakeFailure(executingCommand *cobra.Command, baseInstanceName string, bakeError error) error {
+	stopError := runLimactlCommandWithStdioPassthrough(executingCommand, "stop", baseInstanceName)
+	if stopError != nil {
+		return fmt.Errorf("%w (also failed to stop base instance %s after bake failure: %v)", bakeError, baseInstanceName, stopError)
+	}
+	return fmt.Errorf("%w (base instance %s was stopped after the bake failure)", bakeError, baseInstanceName)
 }
 
 func runLimactlCommandWithStdioPassthrough(executingCommand *cobra.Command, limactlArguments ...string) error {

@@ -32,6 +32,7 @@ func writeFakeLimactlExecutableForSetupTest(t *testing.T, limactlCallsFilePath s
 		"if [ \"$1\" = \"list\" ]; then\n" +
 		"  if [ -f \"$FAKE_LIMACTL_LIST_JSON_FILE\" ]; then cat \"$FAKE_LIMACTL_LIST_JSON_FILE\"; fi\n" +
 		"fi\n" +
+		"if [ -n \"$FAKE_LIMACTL_FAIL_SHELL_CONTAINING\" ]; then case \"$*\" in *\"$FAKE_LIMACTL_FAIL_SHELL_CONTAINING\"*) exit 3;; esac; fi\n" +
 		"if [ \"$1\" = \"info\" ]; then\n" +
 		"  printf '%s\\n' '{\"version\":\"2.3.1\",\"limaHome\":\"/fake/.lima\",\"hostOS\":\"darwin\",\"hostArch\":\"aarch64\",\"vmTypes\":[\"vz\",\"qemu\"]}'\n" +
 		"fi\n" +
@@ -107,7 +108,7 @@ func TestSetupCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
 	projectDirectoryPath := t.TempDir()
 	hostRepositoryDirectoryPath := filepath.Join(t.TempDir(), "host-repo")
 	createHostGitRepositoryForSetupTest(t, hostRepositoryDirectoryPath)
-	limatreeConfigFileContent := fmt.Sprintf("project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nrepos:\n  - source: %s\n    destination: myapp\n    ref: HEAD\n    setup: |\n      mise install\n", hostRepositoryDirectoryPath)
+	limatreeConfigFileContent := fmt.Sprintf("project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nbake: |\n  apk add postgresql-top-bake\nrepos:\n  - source: %s\n    destination: myapp\n    ref: HEAD\n    bake: |\n      mise install\n", hostRepositoryDirectoryPath)
 	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, limatreeConfigFileContent)
 	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
 	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
@@ -131,6 +132,7 @@ func TestSetupCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
 		"checkout",
 		"HEAD",
 		"export PATH=\"$HOME/.local/bin:$PATH\"",
+		"apk add postgresql-top-bake",
 		"mise install",
 		"stop myapp-base",
 	} {
@@ -140,6 +142,9 @@ func TestSetupCommandCreatesBakesAndStopsBaseInstance(t *testing.T) {
 	}
 	if strings.Index(limactlCalls, "create --name") > strings.Index(limactlCalls, "start myapp-base") {
 		t.Errorf("limactl create must run before limactl start:\n%s", limactlCalls)
+	}
+	if strings.Index(limactlCalls, "apk add postgresql-top-bake") > strings.Index(limactlCalls, "copy ") {
+		t.Errorf("top-level bake must run before repo baking copies bundles in:\n%s", limactlCalls)
 	}
 	if strings.Index(limactlCalls, "shell myapp-base") > strings.Index(limactlCalls, "stop myapp-base") {
 		t.Errorf("repo baking must run before limactl stop:\n%s", limactlCalls)
@@ -229,5 +234,26 @@ func TestSetupCommandRefusesMissingProjectAndLimaConfig(t *testing.T) {
 	}
 	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "create --name") {
 		t.Errorf("setup called limactl create despite missing config keys")
+	}
+}
+
+func TestSetupCommandStopsBaseWhenTopLevelBakeFails(t *testing.T) {
+	projectDirectoryPath := t.TempDir()
+	limatreeConfigFilePath := writeLimatreeConfigFileForSetupTest(t, projectDirectoryPath, "project: myapp\nlima-config: lima.yaml\nbake: |\n  FAIL_TOP_BAKE_MARKER\n")
+	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
+	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, filepath.Join(t.TempDir(), "limactl-list.json"))
+	t.Setenv("FAKE_LIMACTL_FAIL_SHELL_CONTAINING", "FAIL_TOP_BAKE_MARKER")
+
+	var stdoutBuffer bytes.Buffer
+	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "setup"}, &stdoutBuffer)
+	if err == nil {
+		t.Fatalf("setup succeeded despite failing top-level bake (output: %s)", stdoutBuffer.String())
+	}
+	if !strings.Contains(err.Error(), "bake") {
+		t.Errorf("bake failure error does not name bake: %v", err)
+	}
+	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	if !strings.Contains(limactlCalls, "stop myapp-base") {
+		t.Errorf("setup did not stop the base after top-level bake failure:\n%s", limactlCalls)
 	}
 }

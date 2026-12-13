@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const limatreeConfigWithRepoForInfoTest = "project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nrepos:\n  - source: .\n    destination: myapp\n    ref: HEAD\n    setup: |\n      mise install\n"
+const limatreeConfigWithRepoForInfoTest = "project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nrepos:\n  - source: .\n    destination: myapp\n    ref: HEAD\n    bake: |\n      mise install\n"
 
 func TestInfoCommandWithoutWorkspaceShowsConfigBaseAndLimaInfo(t *testing.T) {
 	projectDirectoryPath := t.TempDir()

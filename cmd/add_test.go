@@ -202,3 +202,59 @@ func TestAddCommandRefusesInvalidWorkspaceName(t *testing.T) {
 		t.Errorf("add cloned with an invalid workspace name")
 	}
 }
+
+func TestAddCommandInjectsWarmScriptsIntoCloneProvision(t *testing.T) {
+	projectDirectoryPath := t.TempDir()
+	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
+	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\nworkdir: ~/workspace\nwarm: |\n  echo top-warm-ran > /tmp/top-warm-ran\nrepos:\n  - source: .\n    destination: myapp\n    ref: HEAD\n    warm: |\n      repo-warm-marker\n")
+	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
+	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
+	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
+	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	noStartFlagValue = false
+
+	var stdoutBuffer bytes.Buffer
+	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	if err != nil {
+		t.Fatalf("add with warm failed: %v (output: %s)", err, stdoutBuffer.String())
+	}
+
+	limactlCalls := readLimactlCallsFileForSetupTest(t, limactlCallsFilePath)
+	for _, expectedLimactlCall := range []string{
+		"--set",
+		".provision +=",
+		"echo top-warm-ran > /tmp/top-warm-ran",
+		"repo-warm-marker",
+		"cd \\\"$HOME/workspace/myapp\\\"",
+	} {
+		if !strings.Contains(limactlCalls, expectedLimactlCall) {
+			t.Errorf("clone calls do not contain warm injection %q:\n%s", expectedLimactlCall, limactlCalls)
+		}
+	}
+	if strings.Contains(limactlCalls, "\\u003e") {
+		t.Errorf("warm provision script contains HTML-escaped redirection instead of literal >:\n%s", limactlCalls)
+	}
+	if strings.Index(limactlCalls, "echo top-warm-ran > /tmp/top-warm-ran") > strings.Index(limactlCalls, "repo-warm-marker") {
+		t.Errorf("top-level warm must be injected before repo-level warm:\n%s", limactlCalls)
+	}
+}
+
+func TestAddCommandWithoutWarmDoesNotInjectProvision(t *testing.T) {
+	projectDirectoryPath := t.TempDir()
+	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
+	writeFileForSetupTest(t, limatreeConfigFilePath, "project: myapp\nlima-config: lima.yaml\n")
+	limactlCallsFilePath := filepath.Join(t.TempDir(), "limactl-calls.txt")
+	limaListJSONFilePath := filepath.Join(t.TempDir(), "limactl-list.json")
+	writeLimaListJSONFileForAddTest(t, limaListJSONFilePath, "{\"name\":\"myapp-base\",\"status\":\"Stopped\"}\n")
+	writeFakeLimactlExecutableForSetupTest(t, limactlCallsFilePath, limaListJSONFilePath)
+	noStartFlagValue = false
+
+	var stdoutBuffer bytes.Buffer
+	err := executeRootCommandWithArgumentsForSetupTest([]string{"--config", limatreeConfigFilePath, "add", "feat-login"}, &stdoutBuffer)
+	if err != nil {
+		t.Fatalf("add without warm failed: %v (output: %s)", err, stdoutBuffer.String())
+	}
+	if strings.Contains(readLimactlCallsFileForSetupTest(t, limactlCallsFilePath), "--set") {
+		t.Errorf("add without warm passed --set to limactl clone")
+	}
+}

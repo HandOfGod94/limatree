@@ -76,8 +76,9 @@ it — repos, services, agents — is workload, not limatree's concern.
    validation) error messages; nothing may learn what is checked out inside
    a workspace. `repos:` entries in `limatree.yaml` are the exception: `setup`
    reads them to transfer host repos into the base, and limatree passes
-   `source:`/`ref:` verbatim to `git bundle` and runs `setup:` verbatim in
-   the guest — it never interprets refs, branches, or the setup script, and
+   `source:`/`ref:` verbatim to `git bundle`, runs each entry's `bake:` verbatim
+   in the guest at its destination, and injects its `warm:` as a provision entry
+   at clone time — it never interprets refs, branches, or the scripts, and
    records no repo state per workspace.
 8. **Thin wrapper: Lima does mechanisms, limatree does project workflow.** Lima
    already owns template format/editing/validation, provisioning/cloud-init,
@@ -87,16 +88,18 @@ it — repos, services, agents — is workload, not limatree's concern.
    `<project>-<workspace>`), provenance (which snapshot each workspace forked
    from), guarded sequences (`setup` = create the base from `lima-config:`
    — the Lima template, e.g. the starter `lima.yaml` — start it,
-   wait ready, for each `repos:` entry bundle the host `source:` at `ref:`,
-   copy the bundle in, clone/check out at `workdir:`/`destination:`, run
-   `setup:` once in the guest → stop; snapshot requires a stopped base), and
+   wait ready, run top-level `bake:` once in the guest, for each `repos:` entry
+   bundle the host `source:` at `ref:`, copy the bundle in, clone/check out at
+   `workdir:`/`destination:`, run the entry's `bake:` once at the destination →
+   stop; `add` injects top-level and per-repo `warm:` scripts as provision entries
+   via `limactl clone --set` at clone time; snapshot requires a stopped base), and
    `init` scaffolding. Passthrough commands (`start`/`stop`/`shell`/`rm`/`ls`) only resolve short names,
    apply safety refusals, and call `limactl`. If a command cannot point at
    naming, provenance, a guarded sequence, or scaffolding, it should not exist
-   — use `limactl` directly. There is no project-level `build:`/`warm:` step
-   list in `limatree.yaml`: per-boot install/seed work is `provision:` in the Lima template, run
-   every boot with guards. The per-repo `setup:` script is different — it
-   runs exactly once, at base-bake time inside `setup`, never per boot.
+   — use `limactl` directly. The per-boot scripts limatree owns are `warm:` (see
+   vocabulary), injected as `provision:` entries at clone time — never at base
+   create, so `warm:` never runs during `setup`; `provision:` written by hand in
+   the Lima template still runs on the base's first boot and must tolerate that.
 
 ## Concepts & vocabulary
 
@@ -120,14 +123,27 @@ it — repos, services, agents — is workload, not limatree's concern.
   repo's `destination:` is relative to it, landing at `<workdir>/<destination>`
   on the instance disk. Baked into the base by `setup`; inherited by every
   workspace forked from the snapshot.
+- **Bake** — once-only shell run inside the guest during `setup`, while baking
+  the base. Top-level `bake:` in `limatree.yaml` runs first, in the guest home
+  directory, before any repo is cloned (machine-level installs/seeds belong
+  here); a repo entry's `bake:` runs after that repo's clone/checkout, with the
+  destination as working directory (repo-level installs belong here). Either
+  level's `bake:` failure stops the base. Runs as the guest user with
+  `~/.local/bin` on `PATH`; use `sudo` explicitly for root work. Never per boot.
+- **Warm** — per-boot shell injected as `provision:` entries into each workspace
+  at `add` clone time (top-level `warm:` as a `system` entry first, then each
+  repo's `warm:` as a `user` entry with the destination as working directory).
+  The base never receives `warm:`, so it never runs during `setup`; every later
+  boot of a workspace runs it from the instance's stored template. Warm scripts
+  may assume `bake:` artifacts exist (binaries, seeded data) and must be
+  idempotent — start services here, never install.
 - **Repo** (entry under `repos:` in `limatree.yaml`) — a host git repo `setup`
   bakes into the base. Fields: `source:` — host repo path, absolute or
   relative to the `limatree.yaml` directory; `destination:` — relative path
   under `workdir:`, unique across entries, no `..`; `ref:` — git ref bundled
   from the source (committed history only; uncommitted work never transfers)
-  and checked out at the destination; `setup:` — optional multiline shell run
-  once in the guest at the destination during `setup` (never per boot). The
-  The per-repo `setup:` script runs inside the `setup` command.
+  and checked out at the destination; `bake:`/`warm:` — optional multiline
+  shell (see Bake/Warm above).
 - **Lima template** (referenced by `lima-config:` in `limatree.yaml`) — a Lima
   YAML file (or any locator `limactl create` accepts) holding Lima's own schema:
   images, sizing, mounts, and per-boot `provision:` scripts that install deps
@@ -157,7 +173,7 @@ name per command (per the DDD rule below).
 | `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | ⏸ deferred (add forks from base until needed) |
 | `limatree snapshot list` | List snapshots | ⏸ deferred |
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | ⏸ deferred |
-| `limatree add <workspace> [--no-start]` | Fork a workspace from the stopped base (snapshot deferred) and record its source in the registry; start by default | ✅ |
+| `limatree add <workspace> [--no-start]` | Fork a workspace from the stopped base (snapshot deferred), inject `warm:` scripts as provision entries at clone time, record its source in the registry; start by default | ✅ |
 | `limatree rm <workspace> --force` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names and unregistered workspaces; --force required | ✅ |
 | `limatree ls` | List workspaces: name, source instance, Lima status, created | ✅ |
 | `limatree start <workspace>` | Start a stopped workspace | ✅ |
@@ -190,10 +206,12 @@ tmpl/                   embedded Go templates for files commands scaffold
 - **No host-side folder.** Agents work *inside* the guest (via `limactl shell`).
   There is no Mac-hovering checkout to open in an editor — that's Clove's shape.
 - **Per-workspace setup automation** — deferred. Repos are baked into the base
-  at `setup` time (per-repo `setup:` script included); per-boot install/seed
-  work is `provision:` in the Lima template. Anything else inside a workspace
-  stays manual (via `shell`, which also runs commands natively) — a workspace already inherits the base's
-  installed deps via the disk fork. `add` never re-runs the repo `setup:` script.
+  at `setup` time (top-level and per-repo `bake:` included); per-boot work is
+  `warm:` (injected at `add` clone time) plus hand-written `provision:` in the
+  Lima template. Anything else inside a workspace stays manual (via `shell`,
+  which also runs commands natively) — a workspace already inherits the base's
+  installed deps via the disk fork. `add` never re-runs `bake:`, and editing
+  `warm:` affects only workspaces added afterwards.
 - **Prune/GC of stale workspaces**, disk-usage reporting (`du` per workspace),
   port publishing from guests to host — deferred, likely future subcommands.
 
@@ -239,8 +257,9 @@ tmpl/                   embedded Go templates for files commands scaffold
   slug (`slugifyDirectoryBaseNameIntoProjectName` in `cmd/init.go`).
 - Config: `limatree.yaml` holds `project`, `lima-config:` (a Lima locator
   passed verbatim to `limactl create`), optional `workdir:` (default
-  `~/workspace`), and optional `repos:` entries (`source:`/`destination:`/
-  `ref:`/multiline `setup:`) baked into the base by `setup`. `init` scaffolds
+  `~/workspace`), optional top-level `bake:`/`warm:` scripts, and optional
+  `repos:` entries (`source:`/`destination:`/`ref:`/multiline `bake:`/`warm:`)
+  baked into the base by `setup`. `init` scaffolds
   only `project` + `lima-config:` for now — `tmpl/` stays as-is unless
   directed. Image, `vmType` (`vz` on macOS
   by default; Apple Virtualization.framework — not QEMU — unless user installs

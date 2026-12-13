@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,7 +82,21 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 		return fmt.Errorf("workspace instance %s already exists: choose a different workspace name, or remove %s first", workspaceInstanceName, workspaceInstanceName)
 	}
 
+	repoEntriesForSetup, err := repoEntriesFromLimatreeConfigInViper(limatreeConfigDirectoryPath)
+	if err != nil {
+		return err
+	}
+	workdirFromConfig, err := workdirFromLimatreeConfigInViper()
+	if err != nil {
+		return err
+	}
+	warmProvisionSetArgumentsForLimactlClone, err := warmProvisionSetArgumentsForLimactlClone(viper.GetString("warm"), repoEntriesForSetup, guestWorkdirShellExpressionFromWorkdir(workdirFromConfig))
+	if err != nil {
+		return err
+	}
+
 	cloneArgumentsForLimactl := []string{"clone", baseInstanceName, workspaceInstanceName, "--mount-none"}
+	cloneArgumentsForLimactl = append(cloneArgumentsForLimactl, warmProvisionSetArgumentsForLimactlClone...)
 	if !viper.GetBool("no-start") {
 		cloneArgumentsForLimactl = append(cloneArgumentsForLimactl, "--start")
 	}
@@ -99,6 +114,60 @@ func addWorkspaceFromBaseInstance(executingCommand *cobra.Command, workspaceName
 
 	fmt.Fprintf(outputWriter, "added workspace %s (instance %s, source %s)\nnext: limatree shell %s\n", workspaceName, workspaceInstanceName, baseInstanceName, workspaceName)
 	return nil
+}
+
+func warmProvisionSetArgumentsForLimactlClone(topLevelWarmScript string, repoEntriesForSetup []repoEntryForSetup, guestWorkdirExpression string) ([]string, error) {
+	provisionEntryJSONStrings := []string{}
+	if strings.TrimSpace(topLevelWarmScript) != "" {
+		provisionEntryJSONString, err := marshalWarmProvisionEntryIntoJSONString(map[string]string{"mode": "system", "script": warmProvisionScriptForTopLevelWarmScript(topLevelWarmScript)})
+		if err != nil {
+			return nil, fmt.Errorf("render top-level warm provision entry for limactl clone: %w", err)
+		}
+		provisionEntryJSONStrings = append(provisionEntryJSONStrings, provisionEntryJSONString)
+	}
+	for _, repoEntryForSetup := range repoEntriesForSetup {
+		if strings.TrimSpace(repoEntryForSetup.warmScriptInGuest) == "" {
+			continue
+		}
+		provisionEntryJSONString, err := marshalWarmProvisionEntryIntoJSONString(map[string]string{"mode": "user", "script": warmProvisionScriptForRepoEntryWarmScript(repoEntryForSetup, guestWorkdirExpression)})
+		if err != nil {
+			return nil, fmt.Errorf("render warm provision entry for destination %s for limactl clone: %w", repoEntryForSetup.destinationInGuest, err)
+		}
+		provisionEntryJSONStrings = append(provisionEntryJSONStrings, provisionEntryJSONString)
+	}
+	if len(provisionEntryJSONStrings) == 0 {
+		return nil, nil
+	}
+	return []string{"--set", ".provision += [" + strings.Join(provisionEntryJSONStrings, ",") + "]"}, nil
+}
+
+func marshalWarmProvisionEntryIntoJSONString(warmProvisionEntry map[string]string) (string, error) {
+	var warmProvisionEntryJSONBuffer bytes.Buffer
+	warmProvisionEntryJSONEncoder := json.NewEncoder(&warmProvisionEntryJSONBuffer)
+	warmProvisionEntryJSONEncoder.SetEscapeHTML(false)
+	if err := warmProvisionEntryJSONEncoder.Encode(warmProvisionEntry); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(warmProvisionEntryJSONBuffer.String()), nil
+}
+
+func warmProvisionScriptForTopLevelWarmScript(topLevelWarmScript string) string {
+	var warmProvisionScriptBuilder strings.Builder
+	warmProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
+	warmProvisionScriptBuilder.WriteString(strings.TrimSuffix(topLevelWarmScript, "\n"))
+	warmProvisionScriptBuilder.WriteString("\n")
+	return warmProvisionScriptBuilder.String()
+}
+
+func warmProvisionScriptForRepoEntryWarmScript(repoEntryForSetup repoEntryForSetup, guestWorkdirExpression string) string {
+	guestDestinationPath := guestWorkdirExpression + "/" + repoEntryForSetup.destinationInGuest
+	var warmProvisionScriptBuilder strings.Builder
+	warmProvisionScriptBuilder.WriteString("#!/bin/sh\nset -eu\n")
+	warmProvisionScriptBuilder.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
+	warmProvisionScriptBuilder.WriteString(fmt.Sprintf("cd \"%s\"\n", guestDestinationPath))
+	warmProvisionScriptBuilder.WriteString(strings.TrimSuffix(repoEntryForSetup.warmScriptInGuest, "\n"))
+	warmProvisionScriptBuilder.WriteString("\n")
+	return warmProvisionScriptBuilder.String()
 }
 
 func bindNoStartFlagIntoViper(executingCommand *cobra.Command) error {

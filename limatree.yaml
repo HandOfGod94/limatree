@@ -1,9 +1,13 @@
 project: limatree
 lima-config: lima.yaml
 workdir: ~/workspace
+bake: |
+  sudo apk add --no-cache git curl ca-certificates bash
+warm: |
+  echo limatree-warm-ran > /etc/limatree-warm-ran
 repos:
   - source: .
     destination: limatree
     ref: HEAD
-    setup: |
+    bake: |
       mise install
