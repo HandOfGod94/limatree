@@ -76,7 +76,6 @@ func createHostGitRepositoryForSetupTest(t *testing.T, repositoryDirectoryPath s
 func writeLimatreeConfigFileForSetupTest(t *testing.T, projectDirectoryPath string, limatreeConfigFileContent string) string {
 	t.Helper()
 	writeFileForSetupTest(t, filepath.Join(projectDirectoryPath, "lima.yaml"), "minimumLimaVersion: 2.0.0\n")
-	writeFileForSetupTest(t, filepath.Join(projectDirectoryPath, "base.yaml"), "minimumLimaVersion: 2.0.0\n")
 	limatreeConfigFilePath := filepath.Join(projectDirectoryPath, "limatree.yaml")
 	writeFileForSetupTest(t, limatreeConfigFilePath, limatreeConfigFileContent)
 	return limatreeConfigFilePath

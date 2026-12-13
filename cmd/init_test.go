@@ -66,34 +66,17 @@ func TestInitCommandWritesLimatreeConfigStarterLimaTemplateAndStateDirectory(t *
 	if err != nil {
 		t.Fatalf("starter lima.yaml was not written: %v", err)
 	}
-	if !strings.Contains(string(starterLimaTemplateContent), "- ./base.yaml") {
-		t.Errorf("starter lima.yaml does not base off the starter base.yaml:\n%s", starterLimaTemplateContent)
+	if !strings.Contains(string(starterLimaTemplateContent), "template:_images/alpine-3.24") {
+		t.Errorf("starter lima.yaml does not reference the alpine-3.24 images template directly:\n%s", starterLimaTemplateContent)
 	}
-	if strings.Contains(string(starterLimaTemplateContent), "template:_images/alpine-3.24") {
-		t.Errorf("starter lima.yaml must not reference the alpine-3.24 images template directly, base.yaml owns it:\n%s", starterLimaTemplateContent)
+	if strings.Contains(string(starterLimaTemplateContent), "./base.yaml") {
+		t.Errorf("starter lima.yaml must not base off a separate base.yaml file:\n%s", starterLimaTemplateContent)
 	}
-	if strings.Contains(string(starterLimaTemplateContent), "containerd:") {
-		t.Errorf("starter lima.yaml must not disable containerd, base.yaml owns it:\n%s", starterLimaTemplateContent)
+	if !strings.Contains(string(starterLimaTemplateContent), "containerd:") {
+		t.Errorf("starter lima.yaml does not disable Lima's unsupported-on-Alpine containerd installer:\n%s", starterLimaTemplateContent)
 	}
-
-	starterBaseLimaTemplatePath := filepath.Join(targetDirectoryPath, "base.yaml")
-	starterBaseLimaTemplateContent, err := os.ReadFile(starterBaseLimaTemplatePath)
-	if err != nil {
-		t.Fatalf("starter base.yaml was not written: %v", err)
-	}
-	if !strings.Contains(string(starterBaseLimaTemplateContent), "template:_images/alpine-3.24") {
-		t.Errorf("starter base.yaml does not reference the alpine-3.24 images template:\n%s", starterBaseLimaTemplateContent)
-	}
-	if !strings.Contains(string(starterBaseLimaTemplateContent), "containerd:") {
-		t.Errorf("starter base.yaml does not disable Lima's unsupported-on-Alpine containerd installer:\n%s", starterBaseLimaTemplateContent)
-	}
-	for _, forbiddenStarterBaseLimaTemplateKey := range []string{"provision:", "cpus:", "memory:", "disk:", "mounts:"} {
-		if strings.Contains(string(starterBaseLimaTemplateContent), forbiddenStarterBaseLimaTemplateKey) {
-			t.Errorf("starter base.yaml must not contain %q:\n%s", forbiddenStarterBaseLimaTemplateKey, starterBaseLimaTemplateContent)
-		}
-	}
-	if strings.Contains(string(starterBaseLimaTemplateContent), "#") {
-		t.Errorf("starter base.yaml must not contain comments:\n%s", starterBaseLimaTemplateContent)
+	if _, err := os.Stat(filepath.Join(targetDirectoryPath, "base.yaml")); !os.IsNotExist(err) {
+		t.Errorf("init wrote a base.yaml file, want no base.yaml (its content lives in lima.yaml)")
 	}
 	if !strings.Contains(string(starterLimaTemplateContent), "disk: 30GiB") {
 		t.Errorf("starter lima.yaml does not default to a 30GiB disk:\n%s", starterLimaTemplateContent)

@@ -48,7 +48,6 @@ func initializeLimatreeProjectInTargetDirectory(executingCommand *cobra.Command,
 	limatreeConfigFilePath := filepath.Join(absoluteTargetDirectoryPath, "limatree.yaml")
 	limatreeStateDirectoryPath := filepath.Join(absoluteTargetDirectoryPath, ".limatree")
 	starterLimaTemplateFilePath := filepath.Join(absoluteTargetDirectoryPath, "lima.yaml")
-	starterBaseLimaTemplateFilePath := filepath.Join(absoluteTargetDirectoryPath, "base.yaml")
 
 	if pathExistsOnFilesystem(limatreeConfigFilePath) {
 		return fmt.Errorf("limatree.yaml already exists at %s: edit it, or remove it and run limatree init again", limatreeConfigFilePath)
@@ -64,13 +63,6 @@ func initializeLimatreeProjectInTargetDirectory(executingCommand *cobra.Command,
 			return fmt.Errorf("lima template path %s exists and is not a file: remove it and run limatree init again", starterLimaTemplateFilePath)
 		}
 	}
-	starterBaseLimaTemplateFileAlreadyExists := pathExistsOnFilesystem(starterBaseLimaTemplateFilePath)
-	if starterBaseLimaTemplateFileAlreadyExists {
-		if baseLimaTemplateInfo, statErr := os.Stat(starterBaseLimaTemplateFilePath); statErr != nil || baseLimaTemplateInfo.IsDir() {
-			return fmt.Errorf("base Lima template path %s exists and is not a file: remove it and run limatree init again", starterBaseLimaTemplateFilePath)
-		}
-	}
-
 	renderedLimatreeConfigFileContent, err := tmpl.RenderLimatreeConfigFileContent(projectNameForTargetDirectory)
 	if err != nil {
 		return fmt.Errorf("render limatree.yaml content: %w", err)
@@ -87,15 +79,6 @@ func initializeLimatreeProjectInTargetDirectory(executingCommand *cobra.Command,
 			return fmt.Errorf("write starter Lima template to %s: %w", starterLimaTemplateFilePath, err)
 		}
 	}
-	if !starterBaseLimaTemplateFileAlreadyExists {
-		renderedStarterBaseLimaTemplateFileContent, err := tmpl.RenderStarterBaseLimaTemplateFileContent()
-		if err != nil {
-			return fmt.Errorf("render starter base Lima template content: %w", err)
-		}
-		if err := os.WriteFile(starterBaseLimaTemplateFilePath, []byte(renderedStarterBaseLimaTemplateFileContent), 0o644); err != nil {
-			return fmt.Errorf("write starter base Lima template to %s: %w", starterBaseLimaTemplateFilePath, err)
-		}
-	}
 	if err := os.MkdirAll(limatreeStateDirectoryPath, 0o755); err != nil {
 		return fmt.Errorf("create state directory %s: %w", limatreeStateDirectoryPath, err)
 	}
@@ -109,11 +92,6 @@ func initializeLimatreeProjectInTargetDirectory(executingCommand *cobra.Command,
 		fmt.Fprintf(outputWriter, "kept existing %s\n", starterLimaTemplateFilePath)
 	} else {
 		fmt.Fprintf(outputWriter, "wrote %s\n", starterLimaTemplateFilePath)
-	}
-	if starterBaseLimaTemplateFileAlreadyExists {
-		fmt.Fprintf(outputWriter, "kept existing %s\n", starterBaseLimaTemplateFilePath)
-	} else {
-		fmt.Fprintf(outputWriter, "wrote %s\n", starterBaseLimaTemplateFilePath)
 	}
 	fmt.Fprintf(outputWriter, "created %s\n", limatreeStateDirectoryPath)
 	fmt.Fprintf(outputWriter, "next: edit the Lima template provision scripts, then run limatree setup\n")

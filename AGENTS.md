@@ -86,7 +86,7 @@ it — repos, services, agents — is workload, not limatree's concern.
    naming/scoping (`<project>-base`, `<project>-snapshot-<tag>`,
    `<project>-<workspace>`), provenance (which snapshot each workspace forked
    from), guarded sequences (`setup` = create the base from `lima-config:`
-   — the Lima template, e.g. `lima.yaml` composing `base.yaml` — start it,
+   — the Lima template, e.g. the starter `lima.yaml` — start it,
    wait ready, for each `repos:` entry bundle the host `source:` at `ref:`,
    copy the bundle in, clone/check out at `workdir:`/`destination:`, run
    `setup:` once in the guest → stop; snapshot requires a stopped base), and
@@ -134,10 +134,11 @@ it — repos, services, agents — is workload, not limatree's concern.
   and seed service data. Limatree passes the reference verbatim and never
   parses, duplicates, or edits its keys; `init` only scaffolds a starter file.
   Rendered size/image defaults live here, nowhere in limatree's config. The
-  starter `lima.yaml` composes via its own `base:` key from `base.yaml` — the
-  limatree-scaffolded companion holding only the Alpine `_images` reference
-  and the containerd opt-out (no `provision:`, no sizing); `lima.yaml` carries
-  sizing and `provision:` and overrides anything `base.yaml` sets.
+  starter `lima.yaml` is self-contained: its own `base:` key pulls the Alpine
+  `_images` template, it carries the containerd opt-out, sizing, and
+  `provision:`. (An earlier three-file layout split the Alpine/containerd
+  defaults into a separate `base.yaml`; it was folded into `lima.yaml` —
+  option A — and `init` no longer writes it.)
 - **Guest path** — a location *inside* the guest, on the instance disk (chosen
   by the template's provision scripts / the user, never by limatree semantics).
 
@@ -151,8 +152,8 @@ name per command (per the DDD rule below).
 |---|---|---|
 | `limatree` (root) | prints help; loads config into Viper on subcommand runs | ✅ |
 | `limatree completion <shell>` | Cobra-generated | ✅ automatic |
-| `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template (`lima.yaml` + `base.yaml`) + `.limatree/` state dir; refuse overwrite | ✅ |
-| `limatree setup` | Set up the base: create it from `lima-config:` (the Lima template — `lima.yaml` composing `base.yaml`), start it (template `provision:` runs), wait ready, bake each `repos:` entry in (bundle → clone/checkout under `workdir:` → run its `setup:`), stop it cleanly; refuse if the base already exists | ✅ |
+| `limatree init [dir]` | Scaffold `limatree.yaml` + starter Lima template (`lima.yaml`) + `.limatree/` state dir; refuse overwrite | ✅ |
+| `limatree setup` | Set up the base: create it from `lima-config:` (the Lima template, e.g. starter `lima.yaml`), start it (template `provision:` runs), wait ready, bake each `repos:` entry in (bundle → clone/checkout under `workdir:` → run its `setup:`), stop it cleanly; refuse if the base already exists | ✅ |
 | `limatree snapshot create <tag>` | Freeze the stopped base disk as a named snapshot instance | ⏸ deferred (add forks from base until needed) |
 | `limatree snapshot list` | List snapshots | ⏸ deferred |
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | ⏸ deferred |
@@ -193,12 +194,6 @@ tmpl/                   embedded Go templates for files commands scaffold
   work is `provision:` in the Lima template. Anything else inside a workspace
   stays manual (via `shell`, which also runs commands natively) — a workspace already inherits the base's
   installed deps via the disk fork. `add` never re-runs the repo `setup:` script.
-- **Merging `base.yaml` with `lima.yaml`/`limatree.yaml`** — undecided TODO,
-  figure out later, do not decide yet. `init` currently scaffolds three files
-  (`limatree.yaml`, `lima.yaml` composing `base.yaml`, `base.yaml`); investigate
-  whether `base.yaml` can fold into the Lima template (or the file count can
-  drop another way) without complicating the config split before committing
-  to it.
 - **Prune/GC of stale workspaces**, disk-usage reporting (`du` per workspace),
   port publishing from guests to host — deferred, likely future subcommands.
 
@@ -273,7 +268,9 @@ tmpl/                   embedded Go templates for files commands scaffold
 - `limactl template copy|validate|yq` handle template files; limatree never
   parses or edits Lima templates beyond scaffolding a starter file in `init`.
 - Lima template `base:` locators resolve relative to the main template file
-  and compose recursively (verified: `lima.yaml` → `./base.yaml` →
-  `template:_images/alpine-3.24` merges `images:`/`containerd:` from the
-  bases under `lima.yaml`'s own sizing/`provision:` at instance create).
+  and compose recursively (verified locally: `lima.yaml` → `./base.yaml` →
+  `template:_images/alpine-3.24` merged correctly at instance create; the
+  starter template now inlines that chain directly). Lima also tolerates
+  unknown top-level keys in a template file with non-strict-mode warnings
+  (verified) — limatree does not rely on that.
 - Templates live in `/opt/homebrew/share/lima/templates` on this machine.
