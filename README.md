@@ -1,31 +1,53 @@
 # Limatree
 
-Lima CoW copies of a git repo for true multi-agent parallelization.
+Lima CoW forks of a warmed machine for true multi-agent parallelization.
 
-Warm one Lima VM once — repo, dependencies, Postgres/Redis data files, all on
-its disk. Stop it. Then fork it per agent/branch with `limactl clone`
-(APFS copy-on-write on macOS). Each clone is a separate machine whose disk
-blocks are shared with the golden until it writes, with its own
+Warm one Lima VM once — repos, dependencies, Postgres/Redis data files, all on
+its disk. Stop it, freeze it as a snapshot, then fork a workspace per agent
+with `limactl clone` (APFS copy-on-write on macOS). Each workspace is a
+separate machine — the container analogue, but a whole VM — whose disk blocks
+are shared with the snapshot until it writes, with its own
 Postgres/Redis/app on the *same* localhost ports. No port offsets, no shared
 database, no compose-project juggling.
 
+Limatree knows nothing about git: a workspace may hold many repos on any
+branches. Checking those out is work done *inside* the workspace.
+
 ```
-golden VM (stopped, immutable)
-  ~/.lima/<project>-golden/disk
-        │ fork per agent/branch
+base VM (working instance, stopped before snapshotting)
+  ~/.lima/<project>-base/disk
+        │ snapshot create v1 (frozen, never booted)
+        ▼
+  ~/.lima/<project>-snapshot-v1/disk
+        │ fork per workspace
         ├─ <project>-feat-login   disk: shared blocks until written · RAM: own
         └─ <project>-fix-tests    postgres :5432  ← its own, in every guest
 ```
 
 RAM is **not** shared (each running VM pays for its OS + services). Disk is.
-Idle clones cost almost nothing; a clone grows only where it writes.
+Idle workspaces cost almost nothing; a workspace grows only where it writes.
 
 ## Status
 
 Scaffold only: a Go + Cobra root command with Viper wired for flags, config
 file, and environment. No subcommands yet — they land one at a time when
-directed. See [AGENTS.md](AGENTS.md) for the full model, invariants, and
-package rules.
+directed, test-driven. See [AGENTS.md](AGENTS.md) for the full model,
+invariants, and package rules.
+
+## Commands (TODO)
+
+- [ ] `limatree init [dir]` — scaffold `limatree.yaml` + `.limatree/` state dir
+- [ ] `limatree setup` — create the base instance, run `warm:` steps, stop it cleanly
+- [ ] `limatree snapshot create <tag>` — freeze the stopped base disk as a named snapshot
+- [ ] `limatree snapshot list` — list snapshots
+- [ ] `limatree snapshot delete <tag>` — delete a snapshot
+- [ ] `limatree add <workspace> [--from <tag>] [--no-start]` — fork a workspace from a snapshot
+- [ ] `limatree rm <workspace> [--force]` — stop and delete a workspace
+- [ ] `limatree ls` — list workspaces with source snapshot and status
+- [ ] `limatree start <workspace>` — start a stopped workspace
+- [ ] `limatree stop <workspace>` — cleanly shut down a workspace
+- [ ] `limatree shell <workspace>` — interactive shell inside a workspace
+- [ ] `limatree exec <workspace> <command...>` — run one command inside a workspace, no interactive shell
 
 ## Prerequisites
 
@@ -46,27 +68,30 @@ it, Viper looks for `limatree.yaml` in the current directory and reads
 `LIMATREE_*` environment variables. The config key schema is defined as
 subcommands that consume keys land.
 
-> ⚠️ The repo and service data **must** live on the instance disk inside the
+> ⚠️ Everything that must fork **must** live on the instance disk inside the
 > guest. Anything on a Lima host mount (your home dir) is the same Mac files
-> in every clone — shared, not forked. Clones must be created with
+> in every workspace — shared, not forked. Workspaces must be created with
 > `--mount-none`.
 
-## How it differs from Clove / worktrees / Docker
+## How it differs from Clove / Docker / worktrees
 
-- **vs git worktrees:** a worktree is only tracked files, one branch per
-  checkout, services still shared on the host. A limatree clone is a whole
-  machine: deps, DB files, and processes included, same ports everywhere.
-- **vs Clove:** Clove CoWs a repo *folder* on the host (golden image mounted
-  as a directory + worktree) and gives you `CLOVE_ID`/`CLOVE_PORT_OFFSET` to
-  isolate services yourself. limatree CoWs a *VM disk*; isolation is real,
-  not naming. Trade-off: no host folder — agents live inside the guest.
-- **vs Docker:** a container is the same idea lighter (shared image layers,
-  private netns), but its overlay copies whole files on first write and all
-  containers share one kernel + one VM disk. Choose Lima when a 2 GB Postgres
-  file should fork by blocks, not by file.
+- **vs Docker:** a workspace is the container analogue — private network
+  namespace, same ports everywhere — but a whole VM with a block-level disk
+  fork instead of a file-level overlay. A 2 GB Postgres file touched in one
+  workspace privatizes only the written blocks here; Docker's overlay copies
+  the whole file on first write, and all containers share one kernel + one
+  VM disk.
+- **vs Clove:** Clove CoWs a repo *folder* on the host (mounted image +
+  worktree) and gives you `CLOVE_ID`/`CLOVE_PORT_OFFSET` to isolate services
+  yourself. limatree CoWs a *VM disk*; isolation is real, not naming.
+  Trade-off: no host folder — agents live inside the guest.
+- **vs git worktrees:** a worktree is a host-side, git-level concept (tracked
+  files only, one branch per checkout, services still shared on the host).
+  Limatree deliberately stays below git — it forks machines, and each
+  workspace runs whatever repos/branches its workload wants.
 
 ## Design docs
 
-[AGENTS.md](AGENTS.md) — model, hard invariants (stopped immutable golden,
-instance-disk-only data, per-boot cloud-init, RAM not shared), package layout,
-and explicit non-goals. Read it before changing behaviour.
+[AGENTS.md](AGENTS.md) — model, hard invariants (stopped base, immutable
+snapshots, instance-disk-only data, per-boot cloud-init, RAM not shared),
+package layout, and explicit non-goals. Read it before changing behaviour.
