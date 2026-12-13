@@ -158,7 +158,7 @@ name per command (per the DDD rule below).
 | `limatree snapshot delete <tag>` | Delete a snapshot instance | ⏸ deferred |
 | `limatree add <workspace> [--no-start]` | Fork a workspace from the stopped base (snapshot deferred) and record its source in the registry; start by default | ✅ |
 | `limatree rm <workspace> --force` | Stop if running, delete workspace instance + registry entry; refuse base/snapshot names and unregistered workspaces; --force required | ✅ |
-| `limatree ls` | List workspaces: name, source instance, Lima status, created | 🚧 TODO |
+| `limatree ls` | List workspaces: name, source instance, Lima status, created | ✅ |
 | `limatree start <workspace>` | Start a stopped workspace | 🚧 TODO |
 | `limatree stop <workspace>` | Clean shutdown of a workspace | 🚧 TODO |
 | `limatree shell <workspace>` | Interactive shell inside a workspace | 🚧 TODO |

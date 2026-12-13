@@ -269,10 +269,24 @@ func limaInstanceExistsByName(instanceName string) (bool, error) {
 }
 
 func limaInstanceSummaryByName(instanceName string) (limaInstanceSummaryFromListJSON, bool, error) {
+	limaInstancesFromList, err := allLimaInstancesFromListJSON()
+	if err != nil {
+		return limaInstanceSummaryFromListJSON{}, false, err
+	}
+	for _, limaInstanceFromListJSON := range limaInstancesFromList {
+		if limaInstanceFromListJSON.Name == instanceName {
+			return limaInstanceFromListJSON, true, nil
+		}
+	}
+	return limaInstanceSummaryFromListJSON{}, false, nil
+}
+
+func allLimaInstancesFromListJSON() ([]limaInstanceSummaryFromListJSON, error) {
 	listOutput, err := exec.Command("limactl", "list", "--format", "json").Output()
 	if err != nil {
-		return limaInstanceSummaryFromListJSON{}, false, fmt.Errorf("list Lima instances to check for %s: run limactl list again: %w", instanceName, err)
+		return nil, fmt.Errorf("list Lima instances: run limactl list again: %w", err)
 	}
+	var limaInstancesFromListJSON []limaInstanceSummaryFromListJSON
 	for _, limaInstanceJSONLine := range strings.Split(string(listOutput), "\n") {
 		trimmedLimaInstanceJSONLine := strings.TrimSpace(limaInstanceJSONLine)
 		if trimmedLimaInstanceJSONLine == "" {
@@ -280,13 +294,11 @@ func limaInstanceSummaryByName(instanceName string) (limaInstanceSummaryFromList
 		}
 		var limaInstanceFromListJSON limaInstanceSummaryFromListJSON
 		if err := json.Unmarshal([]byte(trimmedLimaInstanceJSONLine), &limaInstanceFromListJSON); err != nil {
-			return limaInstanceSummaryFromListJSON{}, false, fmt.Errorf("parse limactl list output while checking for %s: %w", instanceName, err)
+			return nil, fmt.Errorf("parse limactl list output: %w", err)
 		}
-		if limaInstanceFromListJSON.Name == instanceName {
-			return limaInstanceFromListJSON, true, nil
-		}
+		limaInstancesFromListJSON = append(limaInstancesFromListJSON, limaInstanceFromListJSON)
 	}
-	return limaInstanceSummaryFromListJSON{}, false, nil
+	return limaInstancesFromListJSON, nil
 }
 
 func limaConfigArgumentForLimactlCreate(limaConfigReference string, limatreeConfigDirectoryPath string) string {

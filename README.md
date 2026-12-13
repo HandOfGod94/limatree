@@ -46,7 +46,7 @@ invariants, and package rules.
 - [ ] `limatree snapshot delete <tag>` — delete a snapshot
 - [x] `limatree add <workspace> [--no-start]` — fork a workspace from the stopped base instance
 - [x] `limatree rm <workspace> --force` — stop (if running) and delete a workspace + registry entry
-- [ ] `limatree ls` — list workspaces with source instance and status
+- [x] `limatree ls` — list workspaces with source instance and status
 - [ ] `limatree start <workspace>` — start a stopped workspace
 - [ ] `limatree stop <workspace>` — cleanly shut down a workspace
 - [ ] `limatree shell <workspace>` — interactive shell inside a workspace
