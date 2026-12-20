@@ -1,5 +1,11 @@
 # Limatree
 
+> Proof-of-concept work.
+>
+> This is still very much work in prgress.
+
+
+
 Lima CoW forks of a started machine for true multi-agent parallelization.
 
 Start one Lima VM once — repos, dependencies, Postgres/Redis data files, all on
