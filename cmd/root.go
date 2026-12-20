@@ -65,7 +65,7 @@ func readLimatreeConfigFileIntoViper(executingCommand *cobra.Command) error {
 
 func executingCommandDoesNotReadLimatreeConfigFile(executingCommand *cobra.Command) bool {
 	executingCommandPath := executingCommand.CommandPath()
-	if executingCommandPath == "limatree help" || executingCommandPath == "limatree init" {
+	if executingCommandPath == "limatree help" || executingCommandPath == "limatree init" || executingCommandPath == "limatree version" {
 		return true
 	}
 	return strings.HasPrefix(executingCommandPath, "limatree completion")
